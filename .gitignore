@@ -8,3 +8,8 @@ build/
 .tox/
 .pytest_cache/
 .venv/
+
+cfspeed_rs/target/
+cfspeed_cs/bin/
+cfspeed_cs/obj/
+dist/
