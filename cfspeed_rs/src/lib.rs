@@ -1,4 +1,4 @@
-use chrono::Utc;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use rand::RngCore;
 use reqwest::blocking::{Client, ClientBuilder};
 use reqwest::{Method, Proxy, Url};
@@ -112,7 +112,7 @@ impl SpeedClient {
         Ok(Phase{bytes,mbps:bytes as f64*8.0/elapsed/1e6,loaded,failed})
     }
     pub fn run(&self)->TestResult<ResultData>{
-        let timestamp=Utc::now().to_rfc3339();
+        let timestamp=OffsetDateTime::now_utc().format(&Rfc3339)?;
         let mut colo=String::new();let mut server="unknown".to_string();
         if let Ok(r)=self.client.get(self.url("/cdn-cgi/trace")).send(){
             if r.status().is_success(){
