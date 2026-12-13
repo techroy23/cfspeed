@@ -80,3 +80,13 @@ Do not advertise cross-language benchmark equivalence until these gaps are addre
 ### .NET runtime compatibility
 
 One C# implementation targets .NET 6, 7, 8, 9, 10 and 11; each gets a Linux conformance job using the matching runtime. .NET 6–9 are explicitly legacy/EOL; .NET 10/11 are supported runtime targets. This is not a stable-port promotion. No Windows/macOS binaries or releases yet.
+
+## Stable promotion work
+
+- [x] First hardening batch and .NET 6–11 compatibility merged (#8, #9).
+- [ ] Resource/response hardening for JavaScript, Rust, C# and targeted negative tests (next candidate PR).
+- [ ] Apply equivalent limits/streaming and cleanup to remaining ports.
+- [ ] Positive proxy/TLS tests; deadline/cancellation, truncated/early response and process cleanup tests.
+- [ ] Dependency inventories, lockfiles, advisory review, supported-platform verification and recorded per-port promotion evidence.
+
+Do not remove experimental labels based on green smoke tests alone. Binary release work remains deferred.

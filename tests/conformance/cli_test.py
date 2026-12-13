@@ -21,6 +21,7 @@ class StrictFixtureServer(http.server.ThreadingHTTPServer):
 
     def __init__(self, *args, **kwargs):
         self.fail = False
+        self.resource_mode = None
         self.disconnects = 0
         self.errors = []
         self.requests = 0
@@ -74,20 +75,35 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         if self.record():
             return
         if self.path.startswith("/cdn-cgi/trace"):
-            self.reply(200,b"colo=TEST\nloc=US\n")
+            if self.server.resource_mode=="oversized-trace":
+                self.reply(200,b"colo=BAD\nloc=BAD\n"+b"x"*65536)
+            elif self.server.resource_mode=="unsafe-trace":
+                self.reply(200,b"colo=\x1b[31mBAD\nloc="+b"x"*65+b"\n")
+            else:
+                self.reply(200,b"colo=TEST\nloc=US\n")
         elif self.server.fail:
             self.reply(503,b"not throughput")
         else:
             size = int(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)["bytes"][0])
-            self.reply(200, b"x" * size)
+            if self.server.resource_mode=="oversized-download":
+                self.reply(200,b"x"*(size+1))
+            elif self.server.resource_mode=="truncated-download":
+                self.send_response(200)
+                self.send_header("Content-Length",str(size))
+                self.send_header("Connection","close")
+                self.end_headers()
+                self.wfile.write(b"x"*(size//2))
+                self.close_connection=True
+            else:
+                self.reply(200, b"x" * size)
     def do_POST(self):
         length = int(self.headers["Content-Length"])
         self.rfile.read(length)
         if self.record():
             return
-        self.reply(503 if self.server.fail else 200,b"ok")
+        self.reply(503 if self.server.fail else 200,b"x"*65537 if self.server.resource_mode=="oversized-upload-response" else b"ok")
 
-def check(command):
+def check(command, resource_gates=False):
     server = StrictFixtureServer(("127.0.0.1",0),Fixture)
     thread = threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
@@ -130,6 +146,31 @@ def check(command):
             assert p.stderr.strip(),("Expected diagnostic on stderr",invalid)
             assert not any(s in p.stderr.lower() for s in ("traceback (most recent call last)", "panic:", "thread 'main' panicked", "unhandled exception", "segmentation fault", "fatal error:")),p.stderr
             assert server.requests==before,("Invalid options made network requests",invalid)
+
+        if resource_gates:
+            for invalid in (["--duration","86401"],["--http-timeout","86401"],
+                            ["--latency-samples","10001"],["--upload-size","257MiB"],
+                            ["--download-size","2GiB"]):
+                before=server.requests
+                p=subprocess.run(command+args+invalid,cwd=ROOT,capture_output=True,text=True,timeout=40)
+                assert p.returncode==1 and not p.stdout.strip() and p.stderr.strip(),(invalid,p.returncode,p.stdout,p.stderr)
+                assert not any(s in p.stderr.lower() for s in ("traceback (most recent call last)","panic:","thread 'main' panicked","unhandled exception","segmentation fault","fatal error:")),p.stderr
+                assert server.requests==before,("Out-of-range option made network requests",invalid)
+            for mode in ("oversized-download","truncated-download","oversized-upload-response"):
+                server.resource_mode=mode
+                p=subprocess.run(command+args,cwd=ROOT,capture_output=True,text=True,timeout=40)
+                assert p.returncode==1 and not p.stdout.strip() and p.stderr.strip(),(mode,p.returncode,p.stdout,p.stderr)
+                assert not any(s in p.stderr.lower() for s in ("traceback (most recent call last)","panic:","thread 'main' panicked","unhandled exception","segmentation fault","fatal error:")),p.stderr
+            for mode in ("oversized-trace","unsafe-trace"):
+                server.resource_mode=mode
+                p=subprocess.run(command+args,cwd=ROOT,capture_output=True,text=True,timeout=40)
+                assert p.returncode==0 and not p.stderr.strip(),(mode,p.returncode,p.stdout,p.stderr)
+                result=json.loads(p.stdout)
+                jsonschema.validate(result,SCHEMA,format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER)
+                assert result.get("colo","")=="" and result.get("server","unknown")=="unknown",(mode,result)
+                assert all(result[k]>0 and result[k]%65536==0 for k in ("download_bytes","upload_bytes")),(mode,result)
+            server.resource_mode=None
+            print("Resource safety regression checks passed:",command)
     finally:
         server.shutdown()
         server.server_close()
@@ -140,6 +181,8 @@ def check(command):
     print("Local conformance smoke tests passed:",command)
 if __name__=="__main__":
     p=argparse.ArgumentParser()
+    p.add_argument("--resource-gates",action="store_true")
     p.add_argument("command",nargs=argparse.REMAINDER)
-    args=p.parse_args().command
-    check(args[1:] if args and args[0]=="--" else args)
+    options=p.parse_args()
+    args=options.command
+    check(args[1:] if args and args[0]=="--" else args,options.resource_gates)
