@@ -17,9 +17,19 @@ public sealed record Options {
     public bool Insecure {get;init;}
 }
 public sealed record Result(
-    double DownloadMbps,double UploadMbps,double LatencyMs,double JitterMs,double LoadedLatencyMs,
-    double UploadLoadedLatencyMs,string Colo,string Server,DateTimeOffset Timestamp,long DownloadBytes,
-    long UploadBytes,int ParallelStreams,int FailedStreams);
+    [property: JsonPropertyName("download_mbps")] double DownloadMbps,
+    [property: JsonPropertyName("upload_mbps")] double UploadMbps,
+    [property: JsonPropertyName("latency_ms")] double LatencyMs,
+    [property: JsonPropertyName("jitter_ms")] double JitterMs,
+    [property: JsonPropertyName("loaded_latency_ms")] double LoadedLatencyMs,
+    [property: JsonPropertyName("upload_loaded_latency_ms")] double UploadLoadedLatencyMs,
+    [property: JsonPropertyName("colo")] string Colo,
+    [property: JsonPropertyName("server")] string Server,
+    [property: JsonPropertyName("timestamp")] DateTimeOffset Timestamp,
+    [property: JsonPropertyName("download_bytes")] long DownloadBytes,
+    [property: JsonPropertyName("upload_bytes")] long UploadBytes,
+    [property: JsonPropertyName("parallel_streams")] int ParallelStreams,
+    [property: JsonPropertyName("failed_streams")] int FailedStreams);
 public sealed class SpeedClient : IDisposable {
     readonly Options o;
     readonly HttpClient http;
@@ -35,6 +45,10 @@ public sealed class SpeedClient : IDisposable {
         if(o.Proxy is not null) {
             if(!Uri.TryCreate(o.Proxy,UriKind.Absolute,out var p)||p.Scheme is not ("http" or "https" or "socks5")||p.Host.Length==0)throw new ArgumentException("Invalid proxy");
             if(p.UserInfo.Length>0)throw new ArgumentException("Authenticated proxy not supported");
+            if(p.Query.Length>0||p.Fragment.Length>0||p.AbsolutePath!="/")throw new ArgumentException("Invalid proxy URL");
+#if !NET8_0_OR_GREATER
+            if(p.Scheme=="https")throw new ArgumentException("HTTPS proxy transport requires .NET 8 or later");
+#endif
             handler.Proxy=new WebProxy(p);handler.UseProxy=true;
         }
         if(o.Insecure)handler.SslOptions.RemoteCertificateValidationCallback=(_,_,_,_)=>true;
@@ -43,7 +57,7 @@ public sealed class SpeedClient : IDisposable {
         http.DefaultRequestHeaders.AcceptEncoding.ParseAdd("identity");
     }
     public static double Median(IEnumerable<double> xs) {
-        var s=xs.Order().ToArray();return s.Length==0?0:(s[(s.Length-1)/2]+s[s.Length/2])/2;
+        var s=xs.OrderBy(x=>x).ToArray();return s.Length==0?0:(s[(s.Length-1)/2]+s[s.Length/2])/2;
     }
     public static double Jitter(IEnumerable<double> xs) {var m=Median(xs);return Median(xs.Select(x=>Math.Abs(x-m)));}
     async Task<long> Request(HttpMethod method,string path,byte[]? payload,CancellationToken ct){

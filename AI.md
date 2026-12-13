@@ -19,3 +19,5 @@ Julia uses the latest verified setup-julia major (v3, Node24) with Julia 1.10 an
 ## Release-readiness policy
 
 Do not mark a port stable merely because smoke tests pass. Follow SECURITY_AUDIT.md. All confirmed high-risk defects must be closed, proxy and TLS tests must prove routing, malformed inputs must not initiate traffic, and memory/deadline/cancellation tests must pass. Maintain supported runtime versions. Review vulnerability scan results and dependency inventories; do not invent CVE assignments or silently suppress warnings. Do not build release binaries until this gate is passed.
+
+Owner-approved exception: C# legacy compatibility targets net6.0–net9.0 may remain in CI, with their EOL warnings retained and documented. Do not recommend them as security-maintained. net10.0 and net11.0 are maintained targets. Keep a single C# implementation and a separate matching-runtime CI job for every target.

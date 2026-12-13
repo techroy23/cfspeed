@@ -74,19 +74,41 @@ jobs:
           name: cfspeed-rust-linux
           path: cfspeed_rs/target/release/cfspeed-rs
   dotnet:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    name: dotnet (${{ matrix.major }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {major: 6, os: ubuntu-22.04}
+          - {major: 7, os: ubuntu-22.04}
+          - {major: 8, os: ubuntu-24.04}
+          - {major: 9, os: ubuntu-24.04}
+          - {major: 10, os: ubuntu-24.04}
+          - {major: 11, os: ubuntu-24.04}
+    env:
+      DOTNET_ROLL_FORWARD: LatestPatch
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
-      - run: dotnet publish cfspeed_cs -c Release -o dist/dotnet
-      - run: python -m pip install jsonschema
+          dotnet-version: '${{ matrix.major }}.0.x'
+      - name: Verify SDK and matching runtime
+        run: |
+          dotnet --list-sdks
+          dotnet --list-runtimes
+          dotnet --list-runtimes | grep -E '^Microsoft\.NETCore\.App ${{ matrix.major }}\.0\.'
+      - run: dotnet publish cfspeed_cs -c Release -f net${{ matrix.major }}.0 -p:TargetFrameworks=net${{ matrix.major }}.0 -o dist/dotnet
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: python -m pip install 'jsonschema>=4.18,<5'
+      - run: python -c "from jsonschema import Draft202012Validator; Draft202012Validator.check_schema({'type':'object'})"
       - run: python tests/conformance/cli_test.py -- dotnet dist/dotnet/cfspeed.dll
       - uses: actions/upload-artifact@v7
         with:
-          name: cfspeed-dotnet
+          name: cfspeed-dotnet-${{ matrix.major }}
           path: dist/dotnet/
   bash:
     runs-on: ubuntu-latest

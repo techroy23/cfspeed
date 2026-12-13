@@ -26,7 +26,7 @@ Pick **one** of the commands below. Install its required runtime/compiler first.
 | [Python](cfspeed_py/README.md) | Python 3.11+ | `python -m pip install -e ./cfspeed_py`, then `cfspeed --duration 5 --json` |
 | [JavaScript](cfspeed_js/README.md) | Node.js 22+ | `node cfspeed_js/cli.js --duration 5 --json` |
 | [Rust](cfspeed_rs/README.md) | Stable Rust + Cargo | `cargo run --release --manifest-path cfspeed_rs/Cargo.toml -- --duration 5 --json` |
-| [C#](cfspeed_cs/README.md) | .NET 10 SDK | `dotnet run --project cfspeed_cs -- --duration 5 --json` |
+| [C#](cfspeed_cs/README.md) |  .NET 6–11 (10/11 recommended) | `dotnet run --project cfspeed_cs -f net10.0 -p:TargetFrameworks=net10.0 -- --duration 5 --json` |
 | [Bash](cfspeed_sh/README.md) | Bash 4+, curl, jq, GNU coreutils, awk | `bash cfspeed_sh/cfspeed.sh --duration 5 --json` |
 | [C++](cfspeed_cpp/README.md) | C++20 compiler, libcurl, nlohmann/json | [Build instructions](#compiled-ports) |
 | [Zig](cfspeed_zig/README.md) | Zig 0.14.1, curl, GNU date | [Build instructions](#compiled-ports) |
@@ -208,7 +208,8 @@ Do not assume that supplying a proxy URL guarantees traffic traverses it. The fo
 | Go | HTTP(S)/SOCKS5 configuration; invalid or empty explicit proxies rejected |
 | Python | Explicit HTTP proxy only; SOCKS5/HTTPS-to-proxy rejected; no implicit environment proxy |
 | Rust, Bash, C, C++, Zig, PHP | HTTP(S)/SOCKS5 via their HTTP libraries or curl |
-| C#, PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
+| C# | Unauthenticated HTTP/SOCKS5; HTTPS proxy transport on .NET 8+ |
+| PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
 | Java, Kotlin, Dart, Ruby | Unauthenticated HTTP proxy configuration |
 | Node.js, Swift, Nim, D, Crystal, Lua, V, Odin, Free Pascal, OCaml, Haskell, Elixir, Erlang, Julia, Perl, R | Explicit proxy options unsupported/rejected |
 
@@ -216,7 +217,7 @@ TLS verification is enabled by default. Do not disable it unless intentionally t
 
 ## Testing and builds
 
-[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 32 jobs across 30 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
+[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 37 jobs across 30 languages, including six .NET targets and multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending. .NET 6–9 are legacy compatibility targets, not vendor-maintained or security-supported runtimes. Prefer .NET 10 or 11.
 
 - Tests for original Go/Python ports and Node.js/Rust unit tests.
 - Shared loopback fixture for experimental CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
