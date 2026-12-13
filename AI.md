@@ -5,3 +5,5 @@ Read [specs/algorithm.md](specs/algorithm.md) and [PROJECT.md](PROJECT.md) befor
 ## GitHub Actions maintenance
 
 Use the latest stable upstream major tag for every action, verified against official releases and action metadata. Do not confuse action versions with language/compiler versions; retain the tested language matrix unless intentionally changing it. Check raw job logs as well as conclusions, including expected disconnect counts, unexpected exceptions and deprecation warnings. Dependabot checks Actions updates weekly; review and test its PRs before merging. If the newest upstream action still uses a deprecated runner runtime, document the limitation rather than inventing a newer tag or suppressing warnings.
+
+The planned 15-language expansion is complete in source; keep new ports experimental until verified. Prioritize compatibility, transport correctness and benchmark methodology over adding more ports. Kotlin and Swift use the documented Ubuntu runner tools; Dart and Ruby setup actions follow the stable-major update policy.

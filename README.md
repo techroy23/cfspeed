@@ -1,406 +1,212 @@
 # cfspeed
 
-> Cloudflare speed test — 11 independent language implementations.
->
-> `go get github.com/techroy23/cfspeed/cfspeed_go` . `pip install cfspeed`
+[![Multi-language CI](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml/badge.svg)](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
----
+A Cloudflare-based network speed test with **15 independent language implementations**. Choose a CLI or library that fits your environment; you do not need to install every language.
 
-## What is this?
+Measure download and upload throughput, idle latency, jitter, latency under load, and Cloudflare edge information using `speed.cloudflare.com`. Results can be printed for humans or returned as JSON for automation.
 
-**cfspeed** measures your connection to the nearest Cloudflare edge using speed.cloudflare.com. It runs parallel HTTP streams for download and upload, measures idle and loaded latency, and outputs CLI results or JSON.
-
-The repo has two established independent implementations and nine experimental ports:
-
-| Language | Directory | Module / Package | Install |
-|----------|-----------|-----------------|---------|
-| **Go** | [`cfspeed_go/`](./cfspeed_go) | `github.com/techroy23/cfspeed/cfspeed_go` | `go get` |
-| **Python** | [`cfspeed_py/`](./cfspeed_py) | `cfspeed` | `pip install` |
-| **Node.js (experimental)** | [`cfspeed_js/`](./cfspeed_js) | Local ES module | `node cfspeed_js/cli.js` |
-| **Rust (experimental)** | [`cfspeed_rs/`](./cfspeed_rs) | Cargo | `cargo run --manifest-path cfspeed_rs/Cargo.toml -- --json` |
-| **C# (experimental)** | [`cfspeed_cs/`](./cfspeed_cs) | .NET 8 | `dotnet run --project cfspeed_cs -- --json` |
-| **Bash (experimental)** | [`cfspeed_sh/`](./cfspeed_sh) | Linux shell | `bash cfspeed_sh/cfspeed.sh --json` |
-| **C++ (experimental)** | [`cfspeed_cpp/`](./cfspeed_cpp) | C++20 + libcurl | See port README |
-| **Zig (experimental)** | [`cfspeed_zig/`](./cfspeed_zig) | Zig 0.14.1 + curl | See port README |
-| **PHP (experimental)** | [`cfspeed_php/`](./cfspeed_php) | PHP 8.1+ | `php cfspeed_php/cfspeed.php --json` |
-| **Java (experimental)** | [`cfspeed_java/`](./cfspeed_java) | JDK 21 | See port README |
-| **PowerShell (experimental)** | [`cfspeed_ps/`](./cfspeed_ps) | PowerShell 7.4+ | `pwsh -File cfspeed_ps/cfspeed.ps1 --json` |
-
-CI runs language-specific tests and shared loopback CLI checks; successful builds produce downloadable Actions artifacts, not registry releases.
-
-See the [measurement specification](specs/algorithm.md), [JSON schema](specs/result.schema.json), and [roadmap](PROJECT.md) for current compatibility gaps and planned ports.
-
-Zero core dependencies in Go and Python. SOCKS5 proxy support is optional in Python.
-
----
+> Go and Python are the original implementations; the other ports are experimental. They target the same measurement contract, but defaults, proxy behavior, resource consumption and measurement accuracy are not yet identical. See [known gaps](PROJECT.md).
 
 ## Quick start
 
-### Go
+Clone once:
 
 ```bash
-go get github.com/techroy23/cfspeed/cfspeed_go
+git clone https://github.com/techroy23/cfspeed.git
+cd cfspeed
 ```
 
-```go
-package main
+Pick **one** of the commands below. Install its required runtime/compiler first. The examples assume a Linux shell and run from the repository root unless a subshell changes directory. The per-language guides cover additional requirements, options, SDK usage where available and limitations.
 
-import (
-    "context"
-    "fmt"
-    "log"
+| Language | Requirements | Run a test from source |
+|---|---|---|
+| [Go](cfspeed_go/README.md) | Go 1.22+ | `(cd cfspeed_go && go run ./cmd/cfspeed --duration 5s --json)` |
+| [Python](cfspeed_py/README.md) | Python 3.10+ | `python -m pip install -e ./cfspeed_py`, then `cfspeed --duration 5 --json` |
+| [JavaScript](cfspeed_js/README.md) | Node.js 20.3+ | `node cfspeed_js/cli.js --duration 5 --json` |
+| [Rust](cfspeed_rs/README.md) | Stable Rust + Cargo | `cargo run --release --manifest-path cfspeed_rs/Cargo.toml -- --duration 5 --json` |
+| [C#](cfspeed_cs/README.md) | .NET 8 SDK | `dotnet run --project cfspeed_cs -- --duration 5 --json` |
+| [Bash](cfspeed_sh/README.md) | Bash 4+, curl, jq, GNU coreutils, awk | `bash cfspeed_sh/cfspeed.sh --duration 5 --json` |
+| [C++](cfspeed_cpp/README.md) | C++20 compiler, libcurl, nlohmann/json | [Build instructions](#compiled-ports) |
+| [Zig](cfspeed_zig/README.md) | Zig 0.14.1, curl, GNU date | [Build instructions](#compiled-ports) |
+| [PHP](cfspeed_php/README.md) | PHP 8.1+ with curl extension | `php cfspeed_php/cfspeed.php --duration 5 --json` |
+| [Java](cfspeed_java/README.md) | JDK 21 | [Build instructions](#compiled-ports) |
+| [PowerShell](cfspeed_ps/README.md) | PowerShell 7.4+ | `pwsh -NoProfile -File cfspeed_ps/cfspeed.ps1 --duration 5 --json` |
+| [Kotlin](cfspeed_kt/README.md) | Kotlin 2.x + JDK 21 | [Build instructions](#compiled-ports) |
+| [Swift](cfspeed_swift/README.md) | Swift 6 compiler | [Build instructions](#compiled-ports) |
+| [Dart](cfspeed_dart/README.md) | Dart 3.x SDK | `dart run cfspeed_dart/main.dart --duration 5 --json` |
+| [Ruby](cfspeed_rb/README.md) | Ruby 3.2+ | `ruby cfspeed_rb/cfspeed.rb --duration 5 --json` |
 
-    "github.com/techroy23/cfspeed/cfspeed_go"
-)
+For Python, use a virtual environment if your OS restricts system-wide pip installs. For example: `python -m venv .venv`, then `source .venv/bin/activate`.
 
-func main() {
-    client := cfspeed.New()
-    result, err := client.Run(context.Background())
-    if err != nil {
-        log.Fatal(err)
-    }
-    fmt.Println(result)
-}
-```
+### Compiled ports
 
-### Python
+Build only the language you want. On Debian/Ubuntu, install `g++ libcurl4-openssl-dev nlohmann-json3-dev` for C++.
 
 ```bash
-pip install cfspeed
+mkdir -p dist
+
+# C++
+g++ -std=c++20 -O2 -pthread cfspeed_cpp/main.cpp -lcurl -o dist/cfspeed-cpp
+./dist/cfspeed-cpp --duration 5 --json
+
+# Zig
+zig build-exe cfspeed_zig/main.zig -O ReleaseFast -femit-bin=dist/cfspeed-zig
+./dist/cfspeed-zig --duration 5 --json
+
+# Java
+mkdir -p dist/java
+javac -d dist/java cfspeed_java/Main.java
+java -cp dist/java Main --duration 5 --json
+
+# Kotlin
+kotlinc cfspeed_kt/Main.kt -include-runtime -d dist/cfspeed-kotlin.jar
+java -jar dist/cfspeed-kotlin.jar --duration 5 --json
+
+# Swift
+swiftc -swift-version 5 -O cfspeed_swift/main.swift -o dist/cfspeed-swift
+./dist/cfspeed-swift --duration 5 --json
+
+# Dart (optional standalone executable)
+dart compile exe cfspeed_dart/main.dart -o dist/cfspeed-dart
+./dist/cfspeed-dart --duration 5 --json
 ```
 
-```python
-import cfspeed
+### Existing package installation
 
-client = cfspeed.Client(parallel_streams=4)
-result = client.run(timeout=30)
-print(result)
-print(result.json())
-```
-
-### CLI usage (both)
+The original Go and Python packages have their own distribution paths:
 
 ```bash
-# Go CLI (from the repo)
-go run ./cfspeed_go/cmd/cfspeed --parallel 8 --duration 5
+# Go CLI (requires Go toolchain)
+go install github.com/techroy23/cfspeed/cfspeed_go/cmd/cfspeed@latest
 
-# Python CLI (after pip install)
-cfspeed -p 8 -d 5
-
-# JSON output
-cfspeed --json | jq .download_mbps
+# Python CLI/library (prefer a virtual environment)
+python -m pip install cfspeed
 ```
 
-**Typical flags:**
+Both install a command named `cfspeed`; choose one or use separate environments to avoid PATH conflicts. Published package versions may lag behind this repository. The experimental ports are source builds, not published registry packages. See [Go SDK usage](cfspeed_go/README.md) and [Python API usage](cfspeed_py/README.md).
 
-| Flag | Short | Default | Description |
-|------|-------|---------|-------------|
-| `--parallel` | `-p` | 4 | Number of parallel streams (1-64) |
-| `--duration` | `-d` | 10 | Measurement duration per phase (seconds) |
-| `--download-size` | `-ds` | 10MiB | Bytes per download stream |
-| `--upload-size` | `-us` | 10MiB | Bytes per upload stream |
-| `--http-timeout` | `-t` | 30 | Per-request timeout (seconds) |
-| `--proxy` | `-x` | - | Proxy URL (`http://...`, `socks5://...`) |
-| `--insecure` | `-k` | false | Skip TLS verification |
-| `--json` | `-j` | false | Output as JSON |
+## Common options
 
----
+These are long-form CLI options, not a promise that all shortcuts or APIs are identical. Append `--json` to get structured output; omit it for human-readable results.
 
-## API reference
+| Option | Go CLI | Other CLIs |
+|---|---|---|
+| Parallel workers | `--parallel 4` | `--parallel 4` |
+| Duration per transfer phase | `--duration 10s` | `--duration 10` |
+| Download/upload payload | `--size 10MB` (both) | `--download-size 10MiB --upload-size 10MiB` |
+| Idle latency probes | `--latency-samples 5` | `--latency-samples 20` |
+| Request timeout | `--timeout 30s` | `--http-timeout 30` |
+| JSON output | `--json` | `--json` |
+| Alternate endpoint | SDK: `WithBaseURL` | `--base-url URL` |
+| Proxy / TLS opt-out | See transport notes | See individual port guides |
 
-### Go
+The values above are defaults except for the explicitly configured endpoint and output format. Go uses duration suffixes such as `5s`; other CLIs take seconds as numbers. Decimal MB and binary MiB are different sizes. Python also exposes a legacy `--timeout` option whose actual scope differs from an overall deadline.
 
-Package `cfspeed` at `github.com/techroy23/cfspeed/cfspeed_go`.
+**Example: a shorter test using Node.js**
 
-```go
-import cfspeed "github.com/techroy23/cfspeed/cfspeed_go"
+```bash
+node cfspeed_js/cli.js --parallel 2 --duration 3 --download-size 1MiB --upload-size 1MiB --json
 ```
 
-#### `cfspeed.New(opts ...ClientOption) *Client`
+A speed test repeatedly transfers payloads throughout both phases; payload size is not a total bandwidth cap. Higher concurrency and longer durations can consume substantial data. Run only on networks you are authorized to test.
 
-Create a client. Options are functional:
+## Understanding results
 
-```go
-client := cfspeed.New(
-    cfspeed.WithParallelStreams(8),
-    cfspeed.WithMeasureDuration(10 * time.Second),
-    cfspeed.WithProxy("http://127.0.0.1:3128"),
-)
-```
-
-#### `client.Run(ctx) (*Result, error)`
-
-Full speed test (latency -> discovery -> download -> upload).
-
-#### `client.RunDownload(ctx) / client.RunUpload(ctx) / client.RunLatency(ctx)`
-
-Run individual phases.
-
-#### `Result`
-
-```go
-type Result struct {
-    DownloadMbps          float64
-    UploadMbps            float64
-    LatencyMs             float64
-    JitterMs              float64
-    LoadedLatencyMs       float64
-    UploadLoadedLatencyMs float64
-    Colo                  string
-    Server                string
-    Timestamp             time.Time
-    DownloadBytes         int64
-    UploadBytes           int64
-    ParallelStreams       int
-    FailedStreams         int
-}
-```
-
-`result.String()` - ASCII table output.
-`result.JSON()` - JSON string.
-`result.ProxyParseError()` - inspect proxy misconfiguration.
-
-#### `cfspeed.ParseSize(s string) (int64, error)`
-
-Parse human-readable sizes: `"10MB"` -> `10_000_000`, `"1GiB"` -> `1_073_741_824`.
-
-#### Options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `WithParallelStreams` | int | 4 | Stream concurrency (clamped 1-64) |
-| `WithMeasureDuration` | time.Duration | 10s | Per-phase duration |
-| `WithLatencySampleCount` | int | 20 | Latency probe count |
-| `WithDownloadPayload` | int | 10 MiB | Download bytes per stream |
-| `WithUploadPayload` | int | 10 MiB | Upload bytes per stream |
-| `WithHTTPTimeout` | time.Duration | 30s | Request timeout |
-| `WithInsecure` | bool | false | Skip TLS verify |
-| `WithBaseURL` | string | `https://speed.cloudflare.com` | API endpoint |
-| `WithProxy` | string | - | Proxy URL |
-| `WithUserAgent` | string | `cfspeed/1.0` | User-Agent header |
-
----
-
-### Python
-
-Package `cfspeed`.
-
-```python
-from cfspeed import Client, Options, Result, parse_size
-```
-
-#### `Client(**kwargs)`
-
-Keyword arguments map to `Options` fields.
-
-```python
-client = Client(
-    parallel_streams=8,
-    measure_duration_secs=10.0,
-    proxy_url="http://127.0.0.1:3128",
-)
-```
-
-#### `client.run(timeout=None) -> Result`
-
-Full speed test. Returns a `Result` dataclass, raises `CfspeedError` on failure.
-
-#### `client.run_latency() -> (latency_ms, jitter_ms)`
-#### `client.run_download() -> (mbps, loaded_lat_ms, total_bytes, failed_count)`
-#### `client.run_upload() -> (mbps, loaded_lat_ms, total_bytes, failed_count)`
-
-#### `Result`
-
-Dataclass with the same fields as the Go version, plus:
-
-```python
-result.json()       # -> str (pretty-printed JSON)
-str(result)         # -> ASCII table
-result.failed_streams  # -> int
-```
-
-#### `parse_size(size_str: str) -> int`
-
-Parse `"10MB"` -> `10_000_000`, `"1GiB"` -> `1_073_741_824`. Raises `ValueError` on bad input.
-
-#### `client.proxy_error -> str | None`
-
-Returns a description of proxy misconfiguration, or `None`.
-
-#### `client.cancel()` / `client.is_cancelled`
-
-Cancel an in-flight test. All phases check the cancellation signal before every HTTP call.
-
-#### Options fields
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `parallel_streams` | int | 4 | Stream concurrency (clamped 1-64) |
-| `measure_duration_secs` | float | 10.0 | Per-phase seconds |
-| `latency_sample_count` | int | 20 | Latency probes |
-| `download_payload_bytes` | int | 10_485_760 | Download bytes/stream |
-| `upload_payload_bytes` | int | 10_485_760 | Upload bytes/stream |
-| `http_timeout_secs` | float | 30.0 | Request timeout |
-| `insecure` | bool | False | Skip TLS verify |
-| `base_url` | str | `https://speed.cloudflare.com` | API endpoint |
-| `proxy_url` | str | `None` | Proxy (`http://...` or `socks5://...`) |
-
----
-
-## How it works
-
-```
-1. Latency   -> HEAD /__down?bytes=0       (x20 samples)   -> median + MAD
-2. Discovery -> GET  /cdn-cgi/trace        (1 request)      -> colo + location
-3. Download  -> GET  /__down?bytes=N       (parallel loop)  -> Mbps + loaded latency
-4. Upload    -> POST /__up                 (parallel loop)  -> Mbps + loaded latency
-```
-
-Download and upload run background HEAD probes every 500ms to measure loaded latency - how your connection behaves under traffic.
-
-### Endpoints
-
-| Endpoint | Method | Purpose |
-|----------|--------|---------|
-| `speed.cloudflare.com/__down?bytes=N` | GET | Download N bytes of PRNG data |
-| `speed.cloudflare.com/__up` | POST | Upload random data |
-| `speed.cloudflare.com/cdn-cgi/trace` | GET | Identify colo (PoP) and location |
-| `speed.cloudflare.com/__down?bytes=0` | HEAD | Lightweight latency probe |
-
----
-
-## Output examples
-
-### CLI
-
-```
-+-------------------------------------+
-|  Cloudflare Speed Test Result       |
-+-------------------------------------+
-|  Download:            24,545 Mbps   |
-|  Upload:              24,649 Mbps   |
-|  Latency:                0.04 ms    |
-|  Jitter:                 0.01 ms    |
-|  Loaded Lat:        0.16 / 0.29     |
-|  Server:      MNL                   |
-|  Colo:        MNL                   |
-|  Data:        19.5 GB (2 failed)    |
-+-------------------------------------+
-```
-
-### JSON
+Illustrative output, not a measured benchmark:
 
 ```json
 {
-  "download_mbps": 24545.0,
-  "upload_mbps": 24649.0,
-  "latency_ms": 0.04,
-  "jitter_ms": 0.01,
-  "loaded_latency_ms": 0.16,
-  "upload_loaded_latency_ms": 0.29,
+  "download_mbps": 100.0,
+  "upload_mbps": 50.0,
+  "latency_ms": 12.0,
+  "jitter_ms": 1.0,
+  "loaded_latency_ms": 20.0,
+  "upload_loaded_latency_ms": 25.0,
   "colo": "MNL",
-  "server": "MNL",
+  "server": "PH",
   "timestamp": "2026-07-28T14:51:46Z",
-  "download_bytes": 4227486720,
-  "upload_bytes": 5497500000,
+  "download_bytes": 125000000,
+  "upload_bytes": 62500000,
   "parallel_streams": 4,
-  "failed_streams": 2
+  "failed_streams": 0
 }
 ```
 
----
+| Field | Meaning |
+|---|---|
+| `download_mbps`, `upload_mbps` | Application throughput in decimal megabits per second |
+| `latency_ms`, `jitter_ms` | Idle HTTP latency and its variation, in milliseconds |
+| `loaded_latency_ms`, `upload_loaded_latency_ms` | HTTP latency under download and upload load |
+| `colo`, `server` | Cloudflare edge code and location/country information, where available |
+| `download_bytes`, `upload_bytes` | Counted transfer bytes; see each port's accounting rules |
+| `parallel_streams`, `failed_streams` | Worker count and failure count; legacy failure semantics differ |
+| `timestamp` | UTC test timestamp |
 
-## Proxy support
+Higher loaded latency than idle latency can indicate queuing under load. Throughput is not necessarily your NIC's line rate, and results depend on transport, CPU, routing, endpoint limits and test settings.
 
-### HTTP / HTTPS
+The [JSON schema](specs/result.schema.json) defines the required and optional fields. The [measurement contract](specs/algorithm.md) describes target algorithms, HTTP endpoints, timing and byte accounting; it is not a claim of complete parity.
 
-```bash
-cfspeed --proxy http://127.0.0.1:3128
-```
+## Proxy and transport support
 
-Works in both Go and Python out of the box.
+Do not assume that supplying a proxy URL guarantees traffic traverses it. The following table describes implementation intent, **not verified proxy integration**.
 
-### SOCKS5
+| Ports | Configured transport capability |
+|---|---|
+| Go | Legacy HTTP/SOCKS5 configuration; malformed proxy can fall back to direct |
+| Python | Legacy HTTP proxy configuration; SOCKS5 path has a known defect and must not be relied upon |
+| Rust, Bash, C++, Zig, PHP | HTTP(S)/SOCKS5 via their HTTP libraries or curl |
+| C#, PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
+| Java, Kotlin, Dart, Ruby | Unauthenticated HTTP proxy configuration |
+| Node.js, Swift | Explicit proxy options unsupported/rejected |
 
-**Go** - built-in, no extra step. Just use `socks5://` URLs:
+TLS verification is enabled by default. Do not disable it unless intentionally testing a trusted local endpoint. Some ports do not offer TLS bypass. Check the relevant guide and [known issues](PROJECT.md) before using proxies, especially where direct traffic would be unacceptable. Do not include credentials in shared command lines or logs.
 
-```go
-cfspeed.New(cfspeed.WithProxy("socks5://127.0.0.1:1080"))
-```
+## Testing and builds
 
-**Python** - requires the optional `socks5` extra:
+[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 17 jobs across 15 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
 
-```bash
-pip install cfspeed[socks5]
-cfspeed --proxy socks5://127.0.0.1:1080
-```
+- Tests for original Go/Python ports and Node.js/Rust unit tests.
+- Shared loopback fixture for experimental CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
+- Build artifacts for selected compiled ports and Python distributions. Download them from successful workflow runs; artifacts are not public registry releases.
+- Weekly Dependabot checks for GitHub Actions upgrades.
 
-### Invalid proxy detection
-
-If the proxy URL is malformed (missing scheme, unsupported protocol), the client shows it:
-
-```go
-if err := client.ProxyParseError(); err != nil {
-    log.Printf("warning: proxy ignored: %v", err)
-}
-```
-
-```python
-if client.proxy_error:
-    print(f"warning: {client.proxy_error}")
-```
-
----
-
-## Testing
-
-### Go
+Run tests locally from the root:
 
 ```bash
-cd cfspeed_go
-go test -v -count=1 -short ./...          # 35 tests
-go test -race -count=1 -short ./...       # race detector
+(cd cfspeed_go && go test -short -race -count=1 ./...)
+python -m pip install -e ./cfspeed_py pytest jsonschema
+python -m pytest cfspeed_py/tests -q
+(cd cfspeed_js && npm test)
+cargo test --manifest-path cfspeed_rs/Cargo.toml
+
+# Example shared test; uses a loopback HTTP server, not Cloudflare
+python tests/conformance/cli_test.py -- node cfspeed_js/cli.js
 ```
 
-### Python
-
-```bash
-cd cfspeed_py
-pip install -e .[socks5]
-pip install pytest
-pytest tests/ -v                          # 26 tests
-```
-
----
-
-## Requirements
-
-- **Go >= 1.22** (zero external dependencies)
-- **Python >= 3.10** (zero external dependencies; PySocks optional for SOCKS5)
-- Go and Python share the result format but have known measurement differences; see [PROJECT.md](PROJECT.md).
-- Go module path: `github.com/techroy23/cfspeed/cfspeed_go`
-
----
+Other experimental CLI test commands are in [ci.yml](.github/workflows/ci.yml). Automated tests are intended to avoid real speed-test traffic. Passing smoke tests does not establish production readiness, valid proxy routing, cross-platform compatibility or benchmark equivalence.
 
 ## FAQ
 
-**Q: Why are there multiple implementations?**
-A: Go for CLI distribution via `go install`, Python for scripting and automation, and Node.js for JavaScript applications (experimental).
+**Do I need a Cloudflare account?** No account is required for the public speed test endpoints.
 
-**Q: Do they share code?**
-A: No - each is an independent port targeting a shared measurement contract; see the roadmap for known differences.
+**Can I use this behind NAT or CGNAT?** Generally yes; outbound HTTP(S) is sufficient, subject to network policy.
 
-**Q: Can I use this behind a NAT or CGNAT?**
-A: Yes. Cloudflare's test uses short-lived HTTP connections that work behind NAT. Your external IP is never sent to us.
+**Which implementation should I use?** Choose the runtime you already have. Go and Python are the original ports, while the other thirteen remain experimental. No cross-language performance winner has been established.
 
-**Q: What does loaded latency mean?**
-A: Latency measured while the connection is under download/upload load. The gap between idle and loaded latency tells you how bad your bufferbloat is.
+**Does it collect my IP address?** Requests go to the configured speed-test endpoint, whose operator can see your source IP. The project does not claim anonymity.
 
-**Q: Do I need a Cloudflare account?**
-A: No. The test hits public endpoints at speed.cloudflare.com.
+## Project documentation
 
----
+- [Project roadmap and known gaps](PROJECT.md)
+- [Measurement specification](specs/algorithm.md)
+- [JSON result schema](specs/result.schema.json)
+- [Contributor / AI guide](AI.md)
+- [GitHub Actions workflow](.github/workflows/ci.yml)
+
+Each language directory contains its own usage and transport notes. Contributions should preserve independent implementations and test against the shared contract.
 
 ## License
 
-MIT (c) 2026 techroy23
+[MIT](LICENSE) — © 2026 techroy23.

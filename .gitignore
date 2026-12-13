@@ -16,3 +16,5 @@ dist/
 .zig-cache/
 zig-out/
 *.class
+.dart_tool/
+*.jar
