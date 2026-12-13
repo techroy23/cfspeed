@@ -67,13 +67,12 @@ start_job :: proc(o: ^Options,path,mode: string,t:f64,payload:string="") -> (Job
  sequence+=1
  stats:=fmt.aprintf("%s/r%d.stats",o.workdir,sequence)
  body:=fmt.aprintf("%s/r%d.body",o.workdir,sequence)
- writeout:=fmt.aprintf("%%output{%s}%%{http_code} %%{size_download} %%{size_upload} %%{time_total}",stats)
  timeout:=fmt.aprintf("%.6f",max(t,0.001))
  url:=fmt.aprintf("%s%s",o.base,path)
- defer delete(writeout);defer delete(timeout);defer delete(url)
+ defer delete(timeout);defer delete(url)
  args: [dynamic]string
  defer delete(args)
- append(&args,"/usr/bin/curl","-q","--silent","--fail","--proto","=http,https","--noproxy","*","--proxy","","--max-time",timeout,"--header","Accept-Encoding: identity","--write-out",writeout)
+ append(&args,"/bin/sh","-c","output=$1; shift; exec /usr/bin/curl \"$@\" > \"$output\"","cfspeed-curl",stats,"-q","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",timeout,"--header","Accept-Encoding: identity","--write-out","%{http_code} %{size_download} %{size_upload} %{time_total}")
  if mode=="trace" { append(&args,"--max-filesize","65536","--output",body) }
  else {
   append(&args,"--output","/dev/null")
@@ -226,14 +225,14 @@ main :: proc() {
 }
 run :: proc(o:^Options) -> bool {
  dir,err:=os.make_directory_temp("/tmp","cfspeed-odin-",context.allocator)
- if err!=nil { return false }
+ if err!=nil { fmt.eprintln("Unable to create private temporary directory");return false }
  o.workdir=dir
  defer { _=os.remove(dir);delete(dir) }
  payload:=fmt.aprintf("%s/upload",dir)
  defer { _=os.remove(payload);delete(payload) }
  date,out,stderr,date_err:=os.process_exec({command={"/usr/bin/date","-u","+%Y-%m-%dT%H:%M:%SZ"}},context.allocator)
  defer delete(out);defer delete(stderr)
- if date_err!=nil || date.exit_code!=0 { return false }
+ if date_err!=nil || date.exit_code!=0 { fmt.eprintln("UTC timestamp creation failed");return false }
  stamp:=strings.trim_space(string(out))
  colo,server:="","unknown"
  trace,ok:=request(o,"/cdn-cgi/trace","trace",o.timeout)
@@ -252,7 +251,7 @@ run :: proc(o:^Options) -> bool {
   q,success:=request(o,"/__down?bytes=0","head",o.timeout)
   if success { append(&idle,q.lat) }
  }
- if len(idle)==0 { return false }
+ if len(idle)==0 { fmt.eprintln("All idle latency requests failed");return false }
  m:=median(idle[:])
  for &v in idle { v=abs(v-m) }
  j:=median(idle[:])
@@ -260,11 +259,11 @@ run :: proc(o:^Options) -> bool {
  count_arg:=fmt.aprintf("count=%d",o.up);defer delete(count_arg)
  dd,ddout,dderr,dd_error:=os.process_exec({command={"/usr/bin/dd","if=/dev/urandom",of_arg,"bs=64K",count_arg,"iflag=count_bytes,fullblock","status=none"}},context.allocator)
  defer delete(ddout);defer delete(dderr)
- if dd_error!=nil || dd.exit_code!=0 { return false }
+ if dd_error!=nil || dd.exit_code!=0 { fmt.eprintln("Random upload payload creation failed");return false }
  d,dok:=phase(o,false,payload)
- if !dok { return false }
+ if !dok { fmt.eprintln("Download phase returned no successful bytes");return false }
  u,uok:=phase(o,true,payload)
- if !uok { return false }
+ if !uok { fmt.eprintln("Upload phase returned no successful bytes");return false }
  r:=Result{download_mbps=d.mbps,upload_mbps=u.mbps,latency_ms=m,jitter_ms=j,loaded_latency_ms=d.loaded,upload_loaded_latency_ms=u.loaded,colo=colo,server=server,timestamp=stamp,download_bytes=d.bytes,upload_bytes=u.bytes,parallel_streams=o.parallel,failed_streams=d.failed+u.failed}
  if o.output_json {
   b,e:=json.marshal(r)

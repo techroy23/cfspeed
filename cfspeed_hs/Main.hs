@@ -65,7 +65,7 @@ nonce=concatMap (\b->let s=showHex b "" in if length s==1 then '0':s else s) . B
 request :: Opt -> String -> String -> Double -> FilePath -> IO String
 request o path mode t payload = do
  when (t<=0) bad
- let common=["-q","--silent","--fail","--proto","=http,https","--noproxy","*","--proxy","","--max-time",printf "%.6f" (max 0.001 t),"--header","Accept-Encoding: identity"]
+ let common=["-q","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",printf "%.6f" (max 0.001 t),"--header","Accept-Encoding: identity"]
  let extra=if mode=="trace" then ["--max-filesize","65536","--write-out","\n%{http_code}"] else ["--output","/dev/null","--write-out","%{http_code} %{size_download} %{size_upload} %{time_total}"]++(if mode=="head" then ["--head"] else if mode=="up" then ["--header","Content-Type: application/octet-stream","--data-binary","@"++payload] else [])
  (code,out,_)<-readProcessWithExitCode "timeout" (["--kill-after=1s",printf "%.6fs" (t+0.25),"curl"]++common++extra++[base o++path]) ""
  if code==ExitSuccess then pure out else bad

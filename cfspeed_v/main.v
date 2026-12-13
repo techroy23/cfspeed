@@ -2,7 +2,7 @@ module main
 
 import os
 import time
-import json
+import json2
 import strconv
 import math
 
@@ -53,6 +53,11 @@ struct Result {
  parallel_streams int
  failed_streams int
 }
+fn clamp_parallel(n int) int {
+ if n < 1 { return 1 }
+ if n > 64 { return 64 }
+ return n
+}
 fn now() f64 { return f64(time.sys_mono_now()) / 1e9 }
 fn median(v []f64) f64 {
  if v.len == 0 { return 0 }
@@ -84,7 +89,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
  prefix := o.workdir+'/r'+id.str()
  stats := prefix+'.stats'
  body := prefix+'.body'
- mut args := ['-q','--silent','--fail','--proto','=http,https','--noproxy','*','--proxy','','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total}']
+ mut args := ['-q','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total}']
  if mode=='trace' { args << ['--max-filesize','65536','--output',body] }
  else {
   args << ['--output','/dev/null']
@@ -210,7 +215,7 @@ fn run() ! {
   if i>=os.args.len { return error('Missing option') }
   v:=os.args[i];i++
   match k {
-   '--parallel','-p' { o.parallel=int(math.max(1,math.min(64,strconv.atoi(v)!))) }
+   '--parallel','-p' { o.parallel=clamp_parallel(strconv.atoi(v)!) }
    '--duration','-d' { o.duration=strconv.atof64(v)! }
    '--http-timeout' { o.timeout=strconv.atof64(v)! }
    '--latency-samples' { o.samples=strconv.atoi(v)! }
@@ -250,7 +255,7 @@ fn run() ! {
  d:=phase(o,false,payload,mut seq)!
  u:=phase(o,true,payload,mut seq)!
  r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed}
- if o.output_json { println(json.encode(r)) }
+ if o.output_json { println(json2.encode(r, escape_unicode: true)) }
  else { println('Download: '+d.mbps.str()+' Mbps\nUpload: '+u.mbps.str()+' Mbps\nLatency: '+m.str()+' ms') }
 }
 fn main() {

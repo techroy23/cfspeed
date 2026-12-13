@@ -63,10 +63,11 @@ begin
  try
   Inc(Sequence);Prefix:=O.WorkDir+'/r'+IntToStr(Sequence);
   Result.Stats:=Prefix+'.stats';Result.Body:=Prefix+'.body';Result.Mode:=Mode;Result.Deadline:=ClockNow+T+0.25;
-  P:=TProcess.Create(nil);Result.P:=P;P.Executable:='/usr/bin/curl';
-  Arg('-q');Arg('--silent');Arg('--fail');Arg('--proto');Arg('=http,https');Arg('--noproxy');Arg('*');Arg('--proxy');Arg('');
+  P:=TProcess.Create(nil);Result.P:=P;P.Executable:='/bin/sh';
+  Arg('-c');Arg('output=$1; shift; exec /usr/bin/curl "$@" > "$output"');Arg('cfspeed-curl');Arg(Result.Stats);
+  Arg('-q');Arg('--silent');Arg('--fail');Arg('--proto');Arg('=http,https');Arg('--noproxy');Arg('*');
   Arg('--max-time');Arg(FloatToStr(Max(T,0.001),FS));Arg('--header');Arg('Accept-Encoding: identity');
-  Arg('--write-out');Arg('%output{'+Result.Stats+'}%{http_code} %{size_download} %{size_upload} %{time_total}');
+  Arg('--write-out');Arg('%{http_code} %{size_download} %{size_upload} %{time_total}');
   if Mode='trace' then begin Arg('--max-filesize');Arg('65536');Arg('--output');Arg(Result.Body);end
   else begin
    Arg('--output');Arg('/dev/null');
@@ -132,7 +133,7 @@ begin
    end;
    Sleep(1);
   until False;
-  Elapsed:=ClockNow-Start;if Result.Bytes<=0 then Bad;
+  Elapsed:=ClockNow-Start;if Result.Bytes<=0 then raise Exception.Create('Transfer phase returned no successful bytes');
   Result.Mbps:=Result.Bytes*8.0/Elapsed/1e6;Result.Loaded:=Median(V);
  finally
   for I:=0 to O.Parallel-1 do Slots[I].Free;
@@ -168,17 +169,17 @@ begin
  if (Pos('http://',O.Base)<>1) and (Pos('https://',O.Base)<>1) then Bad;
  for I:=1 to Length(O.Base) do if O.Base[I] in [#0..#32,'@','?','#'] then Bad;
  while (Length(O.Base)>0) and (O.Base[Length(O.Base)]='/') do Delete(O.Base,Length(O.Base),1);
- Temp:=GetTempFileName('/tmp','cfp');if not DeleteFile(Temp) then Bad;if fpMkdir(PChar(Temp),&700)<>0 then Bad;O.WorkDir:=Temp;
+ Temp:='/tmp/cfspeed-pascal-'+IntToStr(fpGetPid)+'-'+IntToStr(GetTickCount64);if fpMkdir(PChar(Temp),&700)<>0 then raise Exception.Create('Private temporary directory creation failed');O.WorkDir:=Temp;
  Payload:=O.WorkDir+'/upload';try
  Stamp:=FormatDateTime('yyyy"-"mm"-"dd"T"hh":"nn":"ss"Z"',LocalTimeToUniversal(Now));
  Colo:='';Server:='unknown';
  try R:=Request('/cdn-cgi/trace','trace',O.Timeout);Lines:=TStringList.Create;try Lines.Text:=R.Trace;for I:=0 to Lines.Count-1 do begin V:=Lines[I];if Pos('colo=',V)=1 then Colo:=Trim(Copy(V,6,MaxInt));if Pos('loc=',V)=1 then Server:=Trim(Copy(V,5,MaxInt));end;finally Lines.Free;end;except end;
  Idle:=nil;for I:=1 to O.Samples do try AddSample(Idle,Probe(O.Timeout));except end;
- if Length(Idle)=0 then Bad;M:=Median(Idle);for I:=0 to High(Idle) do Idle[I]:=Abs(Idle[I]-M);J:=Median(Idle);
+ if Length(Idle)=0 then raise Exception.Create('All idle latency requests failed');M:=Median(Idle);for I:=0 to High(Idle) do Idle[I]:=Abs(Idle[I]-M);J:=Median(Idle);
  FillPayload(Payload);D:=Phase(False,Payload);U:=Phase(True,Payload);
  if O.Json then begin Obj:=TJSONObject.Create;try
  Obj.Add('download_mbps',D.Mbps);Obj.Add('upload_mbps',U.Mbps);Obj.Add('latency_ms',M);Obj.Add('jitter_ms',J);Obj.Add('loaded_latency_ms',D.Loaded);Obj.Add('upload_loaded_latency_ms',U.Loaded);Obj.Add('colo',Colo);Obj.Add('server',Server);Obj.Add('timestamp',Stamp);Obj.Add('download_bytes',D.Bytes);Obj.Add('upload_bytes',U.Bytes);Obj.Add('parallel_streams',O.Parallel);Obj.Add('failed_streams',D.Failed+U.Failed);Writeln(Obj.AsJSON);finally Obj.Free;end;end
  else Writeln('Download: ',D.Mbps:0:2,' Mbps',LineEnding,'Upload: ',U.Mbps:0:2,' Mbps',LineEnding,'Latency: ',M:0:2,' ms');
  finally DeleteFile(Payload);RemoveDir(O.WorkDir);end;
 end;
-begin FS:=DefaultFormatSettings;FS.DecimalSeparator:='.';try Main;except on E:Exception do begin Writeln(StdErr,'Speed test failed (check options and connectivity; explicit proxy is unsupported)');Halt(1);end;end;end.
+begin FS:=DefaultFormatSettings;FS.DecimalSeparator:='.';try Main;except on E:Exception do begin Writeln(StdErr,'Speed test failed (check options and connectivity; explicit proxy is unsupported): ',E.ClassName);if (E.Message='All idle latency requests failed') or (E.Message='Transfer phase returned no successful bytes') or (E.Message='Private temporary directory creation failed') then Writeln(StdErr,E.Message);Halt(1);end;end;end.
