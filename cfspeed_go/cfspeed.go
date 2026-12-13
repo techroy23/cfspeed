@@ -74,7 +74,7 @@ type Result struct {
 	// Number of parallel streams used.
 	ParallelStreams int `json:"parallel_streams"`
 	// Number of streams that failed during the test (partial failure).
-	FailedStreams int `json:"failed_streams,omitempty"`
+	FailedStreams int `json:"failed_streams"`
 }
 
 // String returns a human-readable summary.

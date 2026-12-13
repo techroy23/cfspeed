@@ -89,3 +89,7 @@ The connected GitHub interface rejected Dependabot/code-scanning/secret-scanning
 - [ ] Document unsupported capabilities and stable API/CLI expectations. Promote a port only after evidence is recorded.
 
 Keep experimental/beta labels until the evidence exists. A supported capability matrix can honestly exclude unsupported protocols; stable does not mean every optional feature is implemented. No binary-release work until the release gate is satisfied.
+
+## First hardening CI follow-up
+
+PR #8 initial run: 31/32 application jobs passed. The Go fixture TestColoEndpointFailure attempted to write beyond its declared Content-Length, causing unexpected EOF under the corrected strict accounting. Fix the fixture to write its exact declared bytes and add a separate truncated-response rejection regression. Always serialize failed_streams even when zero. Go source scanner v1.1.4 panicked in x/tools v0.29.0 on Go 1.27.4 (unexpected expr: *ast.KeyValueExpr); update to the tagged v1.11.0 from https://go.googlesource.com/vuln/+/v1.11.0 while retaining source-mode scanning and failure enforcement. Rust and Python dependency checks passed the initial run; Python's editable distribution was skipped and this is not a full CVE clearance. New results pending.

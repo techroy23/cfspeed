@@ -329,7 +329,8 @@ func TestColoEndpointFailure(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			chunk := make([]byte, 65536)
 			for written := 0; written < size; written += len(chunk) {
-				w.Write(chunk)
+				n := min(size-written, len(chunk))
+				if _, err := w.Write(chunk[:n]); err != nil { return }
 			}
 		case "/__up":
 			io.Copy(io.Discard, r.Body)
@@ -1049,4 +1050,16 @@ func TestSecurityExplicitProxyRouting(t *testing.T) {
  defer proxy.Close()
  c := New(WithBaseURL("http://127.0.0.1:1"),WithProxy(proxy.URL),WithLatencySamples(1),WithHTTPTimeout(time.Second))
  if _,_,err := c.RunLatency(context.Background());err != nil { t.Fatalf("explicit proxy was not used: %v",err) }
+}
+
+// A truncated body must not be counted as a successful transfer.
+func TestSecurityTruncatedDownload(t *testing.T) {
+ srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+  w.Header().Set("Content-Length","1024")
+  w.WriteHeader(http.StatusOK)
+  if r.Method != http.MethodHead { _,_ = w.Write([]byte("short")) }
+ }))
+ defer srv.Close()
+ c := New(WithBaseURL(srv.URL),WithParallelStreams(1),WithDownloadPayload(1024),WithMeasureDuration(time.Second),WithHTTPTimeout(time.Second))
+ if _,_,n,err := c.RunDownload(context.Background()); err == nil || n != 0 { t.Errorf("truncated response accepted: bytes=%d err=%v",n,err) }
 }
