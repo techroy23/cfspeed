@@ -10,7 +10,7 @@
 
 **cfspeed** measures your connection to the nearest Cloudflare edge using speed.cloudflare.com. It runs parallel HTTP streams for download and upload, measures idle and loaded latency, and outputs CLI results or JSON.
 
-Zero core dependencies. SOCKS5 proxy support is optional.
+Zero core dependencies. **Proxy caveat:** the legacy SOCKS5 implementation has a known socket-hook defect; do not rely on it for proxy-only traffic. See [project gaps](../PROJECT.md).
 
 ---
 
@@ -43,7 +43,7 @@ cfspeed --json | jq .download_mbps
 
 # Behind a proxy
 cfspeed --proxy http://127.0.0.1:3128
-cfspeed --proxy socks5://127.0.0.1:1080  # requires pip install cfspeed[socks5]
+# SOCKS5 configuration is currently unreliable; see proxy caveat below.
 ```
 
 **CLI flags:**
@@ -87,7 +87,7 @@ client = Client(
 
 ### `client.run(timeout=None) -> Result`
 
-Full speed test - runs latency, discovery, download, and upload in sequence. Raises `CfspeedError` on failure.
+Full speed test - runs latency, discovery, download, and upload in sequence. Raises `CfspeedError` on failure. The legacy timeout is per phase, not a hard overall deadline.
 
 ```python
 result = client.run()
@@ -148,7 +148,7 @@ Call `cancel()` from another thread or a signal handler (SIGINT) to stop an in-f
 
 ```python
 if client.proxy_error:
-    print(f"warning: {client.proxy_error}")
+    raise RuntimeError(client.proxy_error)
 ```
 
 Returns a description of proxy misconfiguration (missing scheme, unsupported protocol), or `None`.
@@ -222,7 +222,7 @@ Download and upload run background HEAD probes every 500ms to measure loaded lat
 
 ### HTTP / HTTPS
 
-Works out of the box:
+HTTP proxy configuration is implemented; routing has not been integration-tested:
 
 ```bash
 cfspeed --proxy http://127.0.0.1:3128
@@ -234,7 +234,7 @@ Client(proxy_url="http://127.0.0.1:3128")
 
 ### SOCKS5
 
-Requires the optional `socks5` extra:
+The optional `socks5` extra exists, but the current SOCKS5 handler does not reliably connect through the proxy. The following configuration is documented for reference, not recommended until fixed:
 
 ```bash
 pip install cfspeed[socks5]
@@ -247,7 +247,7 @@ Client(proxy_url="socks5://127.0.0.1:1080")
 
 ### Invalid proxy detection
 
-If the proxy URL is malformed, the client shows a warning:
+If the proxy URL is malformed, the client can warn and continue. Check proxy_error and stop if a proxy is required; even successful parsing is not proof of routed traffic:
 
 ```python
 if client.proxy_error:
@@ -269,7 +269,7 @@ pytest tests/ -v    # 26 tests
 
 - **Python >= 3.10**
 - Zero required dependencies
-- Optional: `PySocks>=1.7.1` for SOCKS5 proxy support
+- Optional: `PySocks>=1.7.1` for legacy SOCKS5 configuration (known defect; see above)
 
 ---
 
