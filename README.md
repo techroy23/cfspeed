@@ -3,7 +3,7 @@
 [![Multi-language CI](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml/badge.svg)](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A Cloudflare-based network speed test with **15 independent language implementations**. Choose a CLI or library that fits your environment; you do not need to install every language.
+A Cloudflare-based network speed test with **20 independent language implementations, with 10 more planned**. Choose a CLI or library that fits your environment; you do not need to install every language.
 
 Measure download and upload throughput, idle latency, jitter, latency under load, and Cloudflare edge information using `speed.cloudflare.com`. Results can be printed for humans or returned as JSON for automation.
 
@@ -37,6 +37,11 @@ Pick **one** of the commands below. Install its required runtime/compiler first.
 | [Swift](cfspeed_swift/README.md) | Swift 6 compiler | [Build instructions](#compiled-ports) |
 | [Dart](cfspeed_dart/README.md) | Dart 3.x SDK | `dart run cfspeed_dart/main.dart --duration 5 --json` |
 | [Ruby](cfspeed_rb/README.md) | Ruby 3.2+ | `ruby cfspeed_rb/cfspeed.rb --duration 5 --json` |
+| [C](cfspeed_c/README.md) | C11, pthreads, libcurl | [Build instructions](#compiled-ports) |
+| [Nim](cfspeed_nim/README.md) | Nim 1.6+ with ORC, curl 8.3+ | [Build instructions](#compiled-ports) |
+| [D](cfspeed_d/README.md) | LDC, curl | [Build instructions](#compiled-ports) |
+| [Crystal](cfspeed_cr/README.md) | Crystal 1.x, curl | [Build instructions](#compiled-ports) |
+| [Lua](cfspeed_lua/README.md) | Lua 5.4, luv, lua-cjson, curl | `lua5.4 cfspeed_lua/main.lua --duration 5 --json` |
 
 For Python, use a virtual environment if your OS restricts system-wide pip installs. For example: `python -m venv .venv`, then `source .venv/bin/activate`.
 
@@ -67,6 +72,22 @@ java -jar dist/cfspeed-kotlin.jar --duration 5 --json
 # Swift
 swiftc -swift-version 5 -O cfspeed_swift/main.swift -o dist/cfspeed-swift
 ./dist/cfspeed-swift --duration 5 --json
+
+# C
+cc -std=c11 -O2 -pthread cfspeed_c/main.c -lcurl -lm -o dist/cfspeed-c
+./dist/cfspeed-c --duration 5 --json
+
+# Nim
+nim c --mm:orc -d:release -o:dist/cfspeed-nim cfspeed_nim/main.nim
+./dist/cfspeed-nim --duration 5 --json
+
+# D
+ldc2 -O -release cfspeed_d/main.d -of=dist/cfspeed-d
+./dist/cfspeed-d --duration 5 --json
+
+# Crystal
+crystal build --release cfspeed_cr/main.cr -o dist/cfspeed-cr
+./dist/cfspeed-cr --duration 5 --json
 
 # Dart (optional standalone executable)
 dart compile exe cfspeed_dart/main.dart -o dist/cfspeed-dart
@@ -156,16 +177,16 @@ Do not assume that supplying a proxy URL guarantees traffic traverses it. The fo
 |---|---|
 | Go | Legacy HTTP/SOCKS5 configuration; malformed proxy can fall back to direct |
 | Python | Legacy HTTP proxy configuration; SOCKS5 path has a known defect and must not be relied upon |
-| Rust, Bash, C++, Zig, PHP | HTTP(S)/SOCKS5 via their HTTP libraries or curl |
+| Rust, Bash, C, C++, Zig, PHP | HTTP(S)/SOCKS5 via their HTTP libraries or curl |
 | C#, PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
 | Java, Kotlin, Dart, Ruby | Unauthenticated HTTP proxy configuration |
-| Node.js, Swift | Explicit proxy options unsupported/rejected |
+| Node.js, Swift, Nim, D, Crystal, Lua | Explicit proxy options unsupported/rejected |
 
 TLS verification is enabled by default. Do not disable it unless intentionally testing a trusted local endpoint. Some ports do not offer TLS bypass. Check the relevant guide and [known issues](PROJECT.md) before using proxies, especially where direct traffic would be unacceptable. Do not include credentials in shared command lines or logs.
 
 ## Testing and builds
 
-[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 17 jobs across 15 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
+[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 22 jobs across 20 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
 
 - Tests for original Go/Python ports and Node.js/Rust unit tests.
 - Shared loopback fixture for experimental CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
@@ -193,9 +214,28 @@ Other experimental CLI test commands are in [ci.yml](.github/workflows/ci.yml). 
 
 **Can I use this behind NAT or CGNAT?** Generally yes; outbound HTTP(S) is sufficient, subject to network policy.
 
-**Which implementation should I use?** Choose the runtime you already have. Go and Python are the original ports, while the other thirteen remain experimental. No cross-language performance winner has been established.
+**Which implementation should I use?** Choose the runtime you already have. Go and Python are the original ports, while the other eighteen remain experimental. No cross-language performance winner has been established.
 
 **Does it collect my IP address?** Requests go to the configured speed-test endpoint, whose operator can see your source IP. The project does not claim anonymity.
+
+## Planned languages
+
+The following directories are reserved for future ports. They contain documentation only, not working implementations. They are not included in the build/test matrix or supported-language count.
+
+| Language | Directory | Status | Target batch |
+|---|---|---|---|
+| V | [`cfspeed_v/`](cfspeed_v/README.md) | Planned — placeholder only | 2 |
+| Odin | [`cfspeed_odin/`](cfspeed_odin/README.md) | Planned — placeholder only | 2 |
+| Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | Planned — placeholder only | 2 |
+| OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | Planned — placeholder only | 2 |
+| Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | Planned — placeholder only | 2 |
+| Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Planned — placeholder only | 3 |
+| Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Planned — placeholder only | 3 |
+| Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Planned — placeholder only | 3 |
+| Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | Planned — placeholder only | 3 |
+| R | [`cfspeed_r/`](cfspeed_r/README.md) | Planned — placeholder only | 3 |
+
+See the [language inventory](PROJECT.md#language-inventory) for the canonical status of all 30 planned ports.
 
 ## Project documentation
 

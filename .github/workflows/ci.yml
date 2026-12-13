@@ -210,3 +210,69 @@ jobs:
       - run: ruby -c cfspeed_rb/cfspeed.rb
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- ruby cfspeed_rb/cfspeed.rb
+  c:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+      - run: mkdir -p dist && cc -std=c11 -O2 -pthread cfspeed_c/main.c -lcurl -lm -o dist/cfspeed-c
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-c
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-c-linux
+          path: dist/cfspeed-c
+  nim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y nim curl
+      - run: nim --version && mkdir -p dist && nim c --mm:orc -d:release -o:dist/cfspeed-nim cfspeed_nim/main.nim
+      - run: python -m pip install jsonschema
+      - name: Repeat Nim conformance to catch intermittent process hangs
+        run: |
+          for attempt in 1 2 3; do
+            echo "Nim conformance attempt $attempt/3"
+            python tests/conformance/cli_test.py -- dist/cfspeed-nim
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-nim-linux
+          path: dist/cfspeed-nim
+  d:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ldc curl
+      - run: ldc2 --version && mkdir -p dist && ldc2 -O -release cfspeed_d/main.d -of=dist/cfspeed-d
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-d
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-d-linux
+          path: dist/cfspeed-d
+  crystal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y crystal curl
+      - run: crystal --version && mkdir -p dist && crystal build --release cfspeed_cr/main.cr -o dist/cfspeed-cr
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-cr
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-crystal-linux
+          path: dist/cfspeed-cr
+  lua:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y lua5.4 lua-luv lua-cjson curl
+      - run: luac5.4 -p cfspeed_lua/main.lua
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- lua5.4 cfspeed_lua/main.lua
