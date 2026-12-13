@@ -1,4 +1,4 @@
-import std/[os, osproc, strutils, times, monotimes, math, algorithm, json, sysrand, uri]
+import std/[os, osproc, strutils, times, monotimes, algorithm, json, sysrand, uri]
 
 type
   Options = object
@@ -40,7 +40,10 @@ proc parseSize(s: string): int =
   if n <= 0 or n > int64(high(int32)) div f: raise newException(ValueError, "Invalid size")
   int(n*f)
 proc hexBytes(b:seq[byte]):string =
-  for x in b: result.add(toHex(x,2))
+  const digits = "0123456789ABCDEF"
+  for x in b:
+    result.add(digits[int(x shr 4)])
+    result.add(digits[int(x and 0x0f'u8)])
 proc runCurl(o: Options, path: string, timeout: float, mode: string, payload = ""): string =
   if timeout <= 0: raise newException(IOError, "Deadline")
   var args = @["-q", "--silent", "--fail", "--proto", "=http,https", "--noproxy", "*", "--proxy", "", "--max-time", formatFloat(max(timeout,0.001),ffDecimal,6), "--header", "Accept-Encoding: identity"]
