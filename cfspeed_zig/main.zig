@@ -119,7 +119,7 @@ fn run()!void{
     o.parallel=std.math.clamp(o.parallel,1,64);
     if(!std.math.isFinite(o.duration) or !std.math.isFinite(o.timeout) or o.duration<=0 or o.timeout<=0 or o.duration>86400 or o.timeout>86400 or o.samples==0 or o.samples>10000)return error.InvalidOption;
     if(!(starts(o.base,"http://") or starts(o.base,"https://")) or std.mem.indexOfAny(u8,o.base,"@?#")!=null)return error.InvalidOption;
-    o.base=std.mem.trimEnd(u8,o.base,"/");
+    o.base=std.mem.trimRight(u8,o.base,"/");
     if(o.proxy.len>0 and !(starts(o.proxy,"http://") or starts(o.proxy,"https://") or starts(o.proxy,"socks5://") or starts(o.proxy,"socks5h://")))return error.InvalidOption;
     const stamp=std.mem.trim(u8,try child(&.{"date","-u","+%Y-%m-%dT%H:%M:%SZ"},a)," \r\n");
     var colo:[]const u8="";var server:[]const u8="unknown";
