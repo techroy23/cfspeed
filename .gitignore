@@ -23,3 +23,5 @@ nimcache/
 *.cmi
 *.hi
 *.ppu
+cfspeed_jl/Manifest.toml
+*.beam

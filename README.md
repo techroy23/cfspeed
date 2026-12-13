@@ -3,7 +3,7 @@
 [![Multi-language CI](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml/badge.svg)](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A Cloudflare-based network speed test with **25 independent language implementations, with 5 more planned**. Choose a CLI or library that fits your environment; you do not need to install every language.
+A Cloudflare-based network speed test with **30 independent language implementations**. Choose a CLI or library that fits your environment; you do not need to install every language.
 
 Measure download and upload throughput, idle latency, jitter, latency under load, and Cloudflare edge information using `speed.cloudflare.com`. Results can be printed for humans or returned as JSON for automation.
 
@@ -47,6 +47,11 @@ Pick **one** of the commands below. Install its required runtime/compiler first.
 | [Free Pascal](cfspeed_pas/README.md) | FPC 3.2+, FCL, curl 8.3+ | [Build instructions](#compiled-ports) |
 | [OCaml](cfspeed_ml/README.md) | OCaml, findlib, yojson, mtime, curl | [Build instructions](#compiled-ports) |
 | [Haskell](cfspeed_hs/README.md) | GHC, aeson, curl | [Build instructions](#compiled-ports) |
+| [Elixir](cfspeed_ex/README.md) | Elixir, Erlang/OTP, jiffy, curl | `elixir cfspeed_ex/main.exs --duration 5 --json` |
+| [Erlang](cfspeed_erl/README.md) | Erlang/OTP, jiffy, curl | `escript cfspeed_erl/main.escript --duration 5 --json` |
+| [Julia](cfspeed_jl/README.md) | Julia 1.10+, JSON, curl | `julia --project=cfspeed_jl cfspeed_jl/main.jl --duration 5 --json` (instantiate first) |
+| [Perl](cfspeed_pl/README.md) | Perl 5, curl | `perl cfspeed_pl/main.pl --duration 5 --json` |
+| [R](cfspeed_r/README.md) | R 4.x, jsonlite, curl | `Rscript --vanilla cfspeed_r/main.R --duration 5 --json` |
 
 For Python, use a virtual environment if your OS restricts system-wide pip installs. For example: `python -m venv .venv`, then `source .venv/bin/activate`.
 
@@ -205,13 +210,13 @@ Do not assume that supplying a proxy URL guarantees traffic traverses it. The fo
 | Rust, Bash, C, C++, Zig, PHP | HTTP(S)/SOCKS5 via their HTTP libraries or curl |
 | C#, PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
 | Java, Kotlin, Dart, Ruby | Unauthenticated HTTP proxy configuration |
-| Node.js, Swift, Nim, D, Crystal, Lua, V, Odin, Free Pascal, OCaml, Haskell | Explicit proxy options unsupported/rejected |
+| Node.js, Swift, Nim, D, Crystal, Lua, V, Odin, Free Pascal, OCaml, Haskell, Elixir, Erlang, Julia, Perl, R | Explicit proxy options unsupported/rejected |
 
 TLS verification is enabled by default. Do not disable it unless intentionally testing a trusted local endpoint. Some ports do not offer TLS bypass. Check the relevant guide and [known issues](PROJECT.md) before using proxies, especially where direct traffic would be unacceptable. Do not include credentials in shared command lines or logs.
 
 ## Testing and builds
 
-[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 27 jobs across 25 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
+[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 32 jobs across 30 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
 
 - Tests for original Go/Python ports and Node.js/Rust unit tests.
 - Shared loopback fixture for experimental CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
@@ -239,23 +244,13 @@ Other experimental CLI test commands are in [ci.yml](.github/workflows/ci.yml). 
 
 **Can I use this behind NAT or CGNAT?** Generally yes; outbound HTTP(S) is sufficient, subject to network policy.
 
-**Which implementation should I use?** Choose the runtime you already have. Go and Python are the original ports, while the other twenty-three remain experimental. No cross-language performance winner has been established.
+**Which implementation should I use?** Choose the runtime you already have. Go and Python are the original ports, while the other twenty-eight remain experimental. No cross-language performance winner has been established.
 
 **Does it collect my IP address?** Requests go to the configured speed-test endpoint, whose operator can see your source IP. The project does not claim anonymity.
 
-## Planned languages
+## Language roadmap
 
-The following directories are reserved for future ports. They contain documentation only, not working implementations. They are not included in the build/test matrix or supported-language count.
-
-| Language | Directory | Status | Target batch |
-|---|---|---|---|
-| Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Planned — placeholder only | 3 |
-| Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Planned — placeholder only | 3 |
-| Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Planned — placeholder only | 3 |
-| Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | Planned — placeholder only | 3 |
-| R | [`cfspeed_r/`](cfspeed_r/README.md) | Planned — placeholder only | 3 |
-
-See the [language inventory](PROJECT.md#language-inventory) for the canonical status of all 30 planned ports.
+All 30 planned ports now have source. See the [language inventory](PROJECT.md#language-inventory) for verification status. Cross-platform builds, proxy parity and binary releases are separate milestones.
 
 ## Project documentation
 

@@ -358,3 +358,48 @@ jobs:
         with:
           name: cfspeed-haskell-linux
           path: dist/cfspeed-haskell
+  elixir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y elixir erlang-jiffy curl
+      - run: /usr/bin/elixir --version
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- env PATH=/usr/bin:/bin /usr/bin/elixir cfspeed_ex/main.exs
+  erlang:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y erlang-base erlang-dev erlang-jiffy curl
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- env PATH=/usr/bin:/bin /usr/bin/escript cfspeed_erl/main.escript
+  julia:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.10'
+      - run: julia --startup-file=no --project=cfspeed_jl -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- julia --startup-file=no --project=cfspeed_jl cfspeed_jl/main.jl
+  perl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: perl -c cfspeed_pl/main.pl
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- perl cfspeed_pl/main.pl
+  r:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends r-base-core r-cran-jsonlite curl
+      - run: Rscript --vanilla -e 'invisible(parse(file="cfspeed_r/main.R"))'
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- Rscript --vanilla cfspeed_r/main.R

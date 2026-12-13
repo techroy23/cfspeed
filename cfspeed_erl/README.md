@@ -1,9 +1,7 @@
-# Erlang — planned port
+# Erlang (experimental CLI)
 
-**Status: Placeholder only — not implemented.**
+Linux, Erlang/OTP, erlang-jiffy, curl and GNU coreutils. Independent BEAM concurrent workers, bounded curl subprocesses, direct HTTP(S) only. Explicit proxy and TLS bypass rejected. Process overhead included; caller cancellation pending.
 
-Reserved for an independent Erlang implementation of cfspeed (planned expansion batch 3 of the 30-language roadmap).
-
-No executable, SDK, package or CI job exists for this port yet. Runtime requirements, dependencies, transports and supported platforms will be documented when the implementation is added.
-
-Before implementation, read the [measurement contract](../specs/algorithm.md), [JSON schema](../specs/result.schema.json), [project roadmap](../PROJECT.md#language-inventory) and [contributor guide](../AI.md). Add an independent measurement engine, CLI, accurate usage documentation and strict loopback conformance coverage before marking this port experimental. Do not wrap another cfspeed implementation or claim unsupported features.
+```sh
+escript cfspeed_erl/main.escript --duration 5 --json
+```
