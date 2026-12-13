@@ -1,9 +1,8 @@
-# R — planned port
+# R (experimental CLI)
 
-**Status: Placeholder only — not implemented.**
+Linux, R 4.x, jsonlite, curl and GNU timeout. Independent forked R workers with curl subprocess transport; fork scheduling uses a shared wall-clock deadline on entry and per-worker elapsed timing. Direct HTTP(S) only; explicit proxies and TLS bypass rejected. Process overhead included; caller cancellation and Windows support pending.
 
-Reserved for an independent R implementation of cfspeed (planned expansion batch 3 of the 30-language roadmap).
-
-No executable, SDK, package or CI job exists for this port yet. Runtime requirements, dependencies, transports and supported platforms will be documented when the implementation is added.
-
-Before implementation, read the [measurement contract](../specs/algorithm.md), [JSON schema](../specs/result.schema.json), [project roadmap](../PROJECT.md#language-inventory) and [contributor guide](../AI.md). Add an independent measurement engine, CLI, accurate usage documentation and strict loopback conformance coverage before marking this port experimental. Do not wrap another cfspeed implementation or claim unsupported features.
+```sh
+Rscript -e 'install.packages("jsonlite", repos="https://cloud.r-project.org")'
+Rscript --vanilla cfspeed_r/main.R --duration 5 --json
+```

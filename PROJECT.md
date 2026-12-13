@@ -7,13 +7,13 @@ cfspeed is a multi-language SDK and CLI for Cloudflare connection diagnostics. G
 - [x] Experimental Rust SDK/CLI (blocking reqwest, phase timeouts; cancellation pending).
 - [ ] TypeScript typings and full proxy/transport parity for Node.js.
 - [x] Experimental Bash/curl and C# implementations.
-- [x] Twenty-five-language CI matrix and build artifacts; shared loopback CLI smoke tests for new ports.
+- [x] Thirty-language CI matrix and build artifacts; shared loopback CLI smoke tests for new ports.
 - [x] Experimental C++, Zig, PHP, Java and PowerShell ports; add shared loopback checks.
 - [x] Experimental Kotlin, Swift, Dart and Ruby ports; shared loopback checks.
 - [x] Experimental C, Nim, D, Crystal and Lua CLI source implementations and CI jobs.
 - [x] Reserve placeholder directories for all ten remaining planned languages.
-- [x] Add experimental V, Odin, Free Pascal, OCaml and Haskell source and CI (batch 2); verification pending.
-- [ ] Implement Elixir, Erlang, Julia, Perl and R (batch 3).
+- [x] Add experimental V, Odin, Free Pascal, OCaml and Haskell source and CI (batch 2); passed PR #6 CI audit.
+- [x] Add experimental Elixir, Erlang, Julia, Perl and R source and CI (batch 3); verification pending.
 - [ ] Add verified cross-platform binary builds and release automation.
 - [ ] Extend conformance coverage, verify proxy paths and cross-platform behavior.
 - [ ] IPv4/IPv6, source bind, HTTP protocol selection, adaptive concurrency, data cap, connection timings and bufferbloat reporting.
@@ -46,18 +46,18 @@ This is the canonical language tracker. Source availability is separate from CI 
 | D | [`cfspeed_d/`](cfspeed_d/README.md) | Experimental — passed PR #5 CI audit |
 | Crystal | [`cfspeed_cr/`](cfspeed_cr/README.md) | Experimental — passed PR #5 CI audit |
 | Lua | [`cfspeed_lua/`](cfspeed_lua/README.md) | Experimental — passed PR #5 CI audit |
-| V | [`cfspeed_v/`](cfspeed_v/README.md) | Experimental — source available; CI pending |
-| Odin | [`cfspeed_odin/`](cfspeed_odin/README.md) | Experimental — source available; CI pending |
-| Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | Experimental — source available; CI pending |
-| OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | Experimental — source available; CI pending |
-| Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | Experimental — source available; CI pending |
-| Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Planned — placeholder only |
-| Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Planned — placeholder only |
-| Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Planned — placeholder only |
-| Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | Planned — placeholder only |
-| R | [`cfspeed_r/`](cfspeed_r/README.md) | Planned — placeholder only |
+| V | [`cfspeed_v/`](cfspeed_v/README.md) | Experimental — passed PR #6 CI audit |
+| Odin | [`cfspeed_odin/`](cfspeed_odin/README.md) | Experimental — passed PR #6 CI audit |
+| Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | Experimental — passed PR #6 CI audit |
+| OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | Experimental — passed PR #6 CI audit |
+| Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | Experimental — passed PR #6 CI audit |
+| Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Experimental — source available; CI pending |
+| Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Experimental — source available; CI pending |
+| Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Experimental — source available; CI pending |
+| Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | Experimental — source available; CI pending |
+| R | [`cfspeed_r/`](cfspeed_r/README.md) | Experimental — source available; CI pending |
 
-Target: 30 languages. Current source implementations: 25. Placeholders: 5. Cross-platform builds and binary releases are separate milestones, not additional languages.
+Target: 30 languages. Current source implementations: 30. Placeholders: 0. Cross-platform builds and binary releases are separate milestones, not additional languages.
 
 ## Existing gaps found by source inspection
 

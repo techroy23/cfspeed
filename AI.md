@@ -10,6 +10,8 @@ The expansion target is now 30 independent languages; keep new ports experimenta
 
 ## Language inventory and placeholder policy
 
-Use the canonical [language inventory](PROJECT.md#language-inventory) before proposing or implementing another language. Remaining reserved directories contain only README placeholders; use the existing reserved path instead of creating a duplicate. Do not count placeholders as working ports, add them to CI, or advertise binaries/packages until source and tests exist. When implementing a placeholder, update its README, root README, inventory and CI together. Mark verification status only after reviewing the actual CI logs. Binary targets are separate from the language count.
+Use the canonical [language inventory](PROJECT.md#language-inventory) before proposing or implementing another language. All 30 reserved directories now contain source; use the existing port path instead of creating a duplicate. If expanding beyond 30, reserve and track new paths before implementation. Do not count placeholders as working ports, add them to CI, or advertise binaries/packages until source and tests exist. When implementing a placeholder, update its README, root README, inventory and CI together. Mark verification status only after reviewing the actual CI logs. Binary targets are separate from the language count.
 
 V and Odin CI downloads are pinned to upstream compiler releases and verified using published SHA-256 digests. Review compiler upgrades separately from Actions major updates.
+
+Julia uses the latest verified setup-julia major (v3, Node24) with Julia 1.10 and its own Project.toml. Elixir and Erlang use matching Ubuntu packages and jiffy; Perl uses core modules and R uses jsonlite. All five reject explicit proxy configurations.

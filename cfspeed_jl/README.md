@@ -1,9 +1,8 @@
-# Julia — planned port
+# Julia (experimental CLI)
 
-**Status: Placeholder only — not implemented.**
+Linux, Julia 1.10+, JSON, curl and GNU timeout. Independent asynchronous tasks and curl subprocess transport. Explicit proxy/TLS bypass rejected; direct HTTP(S) only. Process startup overhead included; caller cancellation pending.
 
-Reserved for an independent Julia implementation of cfspeed (planned expansion batch 3 of the 30-language roadmap).
-
-No executable, SDK, package or CI job exists for this port yet. Runtime requirements, dependencies, transports and supported platforms will be documented when the implementation is added.
-
-Before implementation, read the [measurement contract](../specs/algorithm.md), [JSON schema](../specs/result.schema.json), [project roadmap](../PROJECT.md#language-inventory) and [contributor guide](../AI.md). Add an independent measurement engine, CLI, accurate usage documentation and strict loopback conformance coverage before marking this port experimental. Do not wrap another cfspeed implementation or claim unsupported features.
+```sh
+julia --project=cfspeed_jl -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=cfspeed_jl cfspeed_jl/main.jl --duration 5 --json
+```
