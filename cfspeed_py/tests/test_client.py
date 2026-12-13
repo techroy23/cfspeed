@@ -52,7 +52,7 @@ class MockHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self) -> None:
-        if self.path == "/__up":
+        if self.path.split("?", 1)[0] == "/__up":
             length = int(self.headers.get("Content-Length", "0"))
             if length > 0:
                 self.rfile.read(length)
@@ -314,3 +314,59 @@ class TestClient:
         colo, server = client._discover()
         assert colo == "unknown"
         assert server == "unknown"
+
+
+@pytest.mark.parametrize("proxy", ["", "invalid", "socks5://user:secret@127.0.0.1:1080", "https://127.0.0.1:3128", "http://user:secret@[broken"])
+def test_security_proxy_fails_before_request(proxy, monkeypatch):
+    import cfspeed.client as mod
+    def unexpected(*args, **kwargs):
+        pytest.fail("network access with invalid proxy")
+    monkeypatch.setattr(mod, "_request", unexpected)
+    client = Client(proxy_url=proxy)
+    assert client.proxy_error and "secret" not in client.proxy_error
+    for run in (client.run, client.run_latency, client.run_download, client.run_upload):
+        with pytest.raises(CfspeedError):
+            run()
+
+
+def test_security_proxy_no_proxy_bypass(monkeypatch):
+    import cfspeed.client as mod
+    import urllib.request
+    monkeypatch.setenv("no_proxy", "*")
+    req = urllib.request.Request("http://example.test/path")
+    handler = mod._build_proxy_handler("http://127.0.0.1:3128")
+    handler.proxy_open(req, "http://127.0.0.1:3128", "http")
+    assert req.host == "127.0.0.1:3128"
+    assert req.has_proxy()
+
+
+@pytest.mark.parametrize("options", [{"measure_duration_secs": float("nan")}, {"http_timeout_secs": 0}, {"upload_payload_bytes": 2**40}, {"base_url": "file:///etc/passwd"}])
+def test_security_invalid_options(options):
+    with pytest.raises(CfspeedError):
+        Client(**options).run()
+
+
+def test_security_explicit_proxy_routes_with_no_proxy(monkeypatch):
+    observed = []
+    class ProxyHandler(BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            observed.append((self.path, self.headers.get("Proxy-Authorization")))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        def log_message(self, *_):
+            pass
+    server = HTTPServer(("127.0.0.1", 0), ProxyHandler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setenv("NO_PROXY", "*")
+    monkeypatch.setenv("no_proxy", "*")
+    try:
+        client = Client(base_url="http://127.0.0.1:1", latency_sample_count=1,
+            http_timeout_secs=1, proxy_url=f"http://user:password@127.0.0.1:{server.server_port}")
+        client.run_latency()
+        assert observed == [("http://127.0.0.1:1/__down?bytes=0", "Basic dXNlcjpwYXNzd29yZA==")]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()

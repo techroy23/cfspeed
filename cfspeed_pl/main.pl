@@ -44,7 +44,7 @@ sub options {
 }
 sub request {
  my($o,$path,$mode,$t,$payload)=@_;$t>0 or bad();
- my @a=('/usr/bin/timeout','--kill-after=1s',sprintf('%.6fs',$t+0.25),'/usr/bin/curl','-q','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',sprintf('%.6f',max(0.001,$t)),'--header','Accept-Encoding: identity');
+ my @a=('/usr/bin/timeout','--kill-after=1s',sprintf('%.6fs',$t+0.25),'/usr/bin/curl','-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',sprintf('%.6f',max(0.001,$t)),'--header','Accept-Encoding: identity');
  if($mode eq 'trace'){push @a,'--max-filesize','65536','--write-out',"\n%{http_code}"}
  else {
   push @a,'--output','/dev/null','--write-out','%{http_code} %{size_download} %{size_upload} %{time_total}';

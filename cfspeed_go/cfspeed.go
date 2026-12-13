@@ -74,7 +74,7 @@ type Result struct {
 	// Number of parallel streams used.
 	ParallelStreams int `json:"parallel_streams"`
 	// Number of streams that failed during the test (partial failure).
-	FailedStreams int `json:"failed_streams,omitempty"`
+	FailedStreams int `json:"failed_streams"`
 }
 
 // String returns a human-readable summary.
@@ -135,6 +135,7 @@ type clientOpts struct {
 	httpTimeout    time.Duration
 	insecure       bool
 	proxyURL       string
+	proxySet       bool
 	baseURL        string
 }
 
@@ -188,7 +189,7 @@ func WithInsecure() ClientOption {
 // WithProxy sets an HTTP/SOCKS5 proxy URL.
 // Supported schemes: http, https, socks5.
 func WithProxy(proxyURL string) ClientOption {
-	return func(o *clientOpts) { o.proxyURL = proxyURL }
+	return func(o *clientOpts) { o.proxyURL = proxyURL; o.proxySet = true }
 }
 
 // WithBaseURL overrides the speed test endpoint base (for testing).
@@ -221,6 +222,7 @@ type Client struct {
 	opts          clientOpts
 	httpCli       *http.Client
 	proxyParseErr error // set when WithProxy URL is malformed
+	configErr error
 }
 
 // ProxyParseError returns any proxy URL parse error encountered during
@@ -240,7 +242,7 @@ func New(opts ...ClientOption) *Client {
 		MaxIdleConns:        o.parallel * 4,
 		MaxConnsPerHost:     o.parallel * 4,
 		IdleConnTimeout:     90 * time.Second,
-		DisableCompression:  false,
+		DisableCompression:  true,
 	}
 
 	c := &Client{
@@ -248,19 +250,30 @@ func New(opts ...ClientOption) *Client {
 		httpCli: &http.Client{
 			Timeout:   o.httpTimeout,
 			Transport: transport,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
 
-	if o.proxyURL != "" {
-		proxyURL, err := url.Parse(o.proxyURL)
-		if err != nil {
-			c.proxyParseErr = fmt.Errorf("proxy URL %q: %w", o.proxyURL, err)
-		} else if proxyURL.Scheme == "" {
-			c.proxyParseErr = fmt.Errorf("proxy URL %q: missing scheme (use http://, https://, or socks5://)", o.proxyURL)
+	if o.proxySet {
+		p, err := url.Parse(o.proxyURL)
+		if err != nil || p.Hostname() == "" || p.Opaque != "" || p.RawQuery != "" || p.Fragment != "" || (p.Path != "" && p.Path != "/") {
+			c.proxyParseErr = fmt.Errorf("invalid proxy URL")
 		} else {
-			transport.Proxy = http.ProxyURL(proxyURL)
+			switch p.Scheme {
+			case "http", "https", "socks5", "socks5h":
+				transport.Proxy = http.ProxyURL(p)
+			default:
+				c.proxyParseErr = fmt.Errorf("unsupported proxy scheme")
+			}
 		}
 	}
+	base, err := url.Parse(o.baseURL)
+	if err != nil || base.Hostname() == "" || (base.Scheme != "http" && base.Scheme != "https") || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" || base.Opaque != "" {
+		c.configErr = fmt.Errorf("invalid base URL")
+	} else if o.downloadBytes <= 0 || o.downloadBytes > 2147483647 || o.uploadBytes <= 0 || o.uploadBytes > 256*1024*1024 || o.measureDur <= 0 || o.measureDur > 24*time.Hour || o.httpTimeout <= 0 || o.httpTimeout > 24*time.Hour || o.latencySamples < 1 || o.latencySamples > 10000 {
+		c.configErr = fmt.Errorf("invalid measurement options (upload limit 256 MiB)")
+	}
+	c.opts.baseURL = strings.TrimRight(o.baseURL, "/")
 
 	if o.insecure {
 		transport.TLSClientConfig = &tls.Config{
@@ -271,14 +284,23 @@ func New(opts ...ClientOption) *Client {
 	return c
 }
 
-// doReq creates and executes an HTTP request, setting the User-Agent header.
+func (c *Client) validate() error {
+	if c.proxyParseErr != nil { return c.proxyParseErr }; return c.configErr
+}
+
+// doReq creates and executes an HTTP request, accepting successful status only.
 func (c *Client) doReq(ctx context.Context, method, url string, body io.Reader) (*http.Response, error) {
+	if err := c.validate(); err != nil { return nil, err }
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
-	return c.httpCli.Do(req)
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, err := c.httpCli.Do(req)
+	if err != nil { if ctx.Err() != nil { return nil, ctx.Err() }; return nil, fmt.Errorf("HTTP request failed") }
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 { resp.Body.Close(); return nil, fmt.Errorf("HTTP status %d", resp.StatusCode) }
+	return resp, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -288,6 +310,7 @@ func (c *Client) doReq(ctx context.Context, method, url string, body io.Reader) 
 // Run executes a full speed test in order: latency → download → upload.
 // It respects context cancellation for clean shutdown.
 func (c *Client) Run(ctx context.Context) (*Result, error) {
+	if err := c.validate(); err != nil { return nil, err }
 	res := &Result{
 		Timestamp:       time.Now().UTC(),
 		ParallelStreams: c.opts.parallel,
@@ -366,15 +389,11 @@ func (c *Client) RunLatency(ctx context.Context) (latencyMs, jitterMs float64, e
 
 func (c *Client) discover(ctx context.Context, res *Result) error {
 	resp, err := c.doReq(ctx, http.MethodGet, c.opts.baseURL+"/cdn-cgi/trace", nil)
-	if err != nil {
-		resp, err = c.doReq(ctx, http.MethodGet, "https://1.1.1.1/cdn-cgi/trace", nil)
-		if err != nil {
-			return err
-		}
-	}
+	if err != nil { return err }
 	defer resp.Body.Close()
 
-	body, _ := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
+	if err != nil || len(body) > 65536 { return fmt.Errorf("invalid discovery response") }
 	lines := bytes.Split(bytes.TrimSpace(body), []byte("\n"))
 	for _, line := range lines {
 		parts := bytes.SplitN(line, []byte("="), 2)
@@ -404,6 +423,7 @@ func (c *Client) discover(ctx context.Context, res *Result) error {
 // ---------------------------------------------------------------------------
 
 func (c *Client) measureLatency(ctx context.Context) ([]float64, error) {
+	if err := c.validate(); err != nil { return nil, err }
 	var (
 		samples  []float64
 		lastErr  error
@@ -443,6 +463,8 @@ func (c *Client) measureLatency(ctx context.Context) ([]float64, error) {
 // ---------------------------------------------------------------------------
 
 func (c *Client) measureDownload(ctx context.Context) (mbps float64, loadedLat float64, bytes int64, failedCount int, err error) {
+	if err := c.validate(); err != nil { return 0,0,0,0,err }
+	if err := ctx.Err(); err != nil { return 0,0,0,0,err }
 	var (
 		mu       sync.Mutex
 		total    int64
@@ -455,8 +477,10 @@ func (c *Client) measureDownload(ctx context.Context) (mbps float64, loadedLat f
 
 	ctxLat, cancelLat := context.WithCancel(ctx)
 	defer cancelLat()
+	probeDone := make(chan struct{})
 
 	go func() {
+		defer close(probeDone)
 		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 		for {
@@ -490,7 +514,7 @@ func (c *Client) measureDownload(ctx context.Context) (mbps float64, loadedLat f
 			n, e := c.downloadStream(ctxDl, deadline)
 			mu.Lock()
 			total += n
-			if e != nil {
+			if e != nil && ctxDl.Err() == nil {
 				errs = append(errs, e)
 				failures++
 			}
@@ -501,6 +525,9 @@ func (c *Client) measureDownload(ctx context.Context) (mbps float64, loadedLat f
 	wg.Wait()
 	cancelDl()
 	elapsed := time.Since(start).Seconds()
+	cancelLat()
+	<-probeDone
+	if err := ctx.Err(); err != nil { return 0,0,0,int(failures),err }
 
 	if total == 0 && len(errs) > 0 {
 		return 0, 0, 0, int(failures), errs[0]
@@ -509,7 +536,7 @@ func (c *Client) measureDownload(ctx context.Context) (mbps float64, loadedLat f
 		return 0, 0, 0, int(failures), fmt.Errorf("download test: zero bytes transferred")
 	}
 
-	mbps = float64(total*8) / 1_000_000 / elapsed
+	mbps = float64(total)*8 / 1_000_000 / elapsed
 
 	latMu.Lock()
 	if len(latSamps) > 0 {
@@ -536,8 +563,9 @@ func (c *Client) downloadStream(ctx context.Context, deadline time.Time) (int64,
 		if err != nil {
 			return total, err
 		}
-		n, _ := io.Copy(io.Discard, resp.Body)
+		n, readErr := io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
+		if readErr != nil { return total, readErr }
 		total += n
 	}
 	return total, nil
@@ -548,6 +576,10 @@ func (c *Client) downloadStream(ctx context.Context, deadline time.Time) (int64,
 // ---------------------------------------------------------------------------
 
 func (c *Client) measureUpload(ctx context.Context) (mbps float64, loadedLat float64, bytes int64, failedCount int, err error) {
+	if err := c.validate(); err != nil { return 0,0,0,0,err }
+	if err := ctx.Err(); err != nil { return 0,0,0,0,err }
+	payload := make([]byte, c.opts.uploadBytes)
+	if _, err := rand.Read(payload); err != nil { return 0,0,0,0,fmt.Errorf("random payload generation failed") }
 	var (
 		mu       sync.Mutex
 		total    int64
@@ -560,8 +592,10 @@ func (c *Client) measureUpload(ctx context.Context) (mbps float64, loadedLat flo
 
 	ctxLat, cancelLat := context.WithCancel(ctx)
 	defer cancelLat()
+	probeDone := make(chan struct{})
 
 	go func() {
+		defer close(probeDone)
 		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 		for {
@@ -589,24 +623,13 @@ func (c *Client) measureUpload(ctx context.Context) (mbps float64, loadedLat flo
 	ctxDl, cancelDl := context.WithDeadline(ctx, deadline)
 
 	for i := 0; i < c.opts.parallel; i++ {
-		// Generate random payload per goroutine (lazy allocation).
-		// Each goroutine gets its own buffer so uploadStream can send it repeatedly
-		// without data races on the buffer contents.
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			payload := make([]byte, c.opts.uploadBytes)
-			if _, err := rand.Read(payload); err != nil {
-				mu.Lock()
-				errs = append(errs, fmt.Errorf("random payload gen: %w", err))
-				failures++
-				mu.Unlock()
-				return
-			}
 			n, e := c.uploadStream(ctxDl, deadline, payload)
 			mu.Lock()
 			total += n
-			if e != nil {
+			if e != nil && ctxDl.Err() == nil {
 				errs = append(errs, e)
 				failures++
 			}
@@ -617,6 +640,9 @@ func (c *Client) measureUpload(ctx context.Context) (mbps float64, loadedLat flo
 	wg.Wait()
 	cancelDl()
 	elapsed := time.Since(start).Seconds()
+	cancelLat()
+	<-probeDone
+	if err := ctx.Err(); err != nil { return 0,0,0,int(failures),err }
 
 	if total == 0 && len(errs) > 0 {
 		return 0, 0, 0, int(failures), errs[0]
@@ -625,7 +651,7 @@ func (c *Client) measureUpload(ctx context.Context) (mbps float64, loadedLat flo
 		return 0, 0, 0, int(failures), fmt.Errorf("upload test: zero bytes transferred")
 	}
 
-	mbps = float64(total*8) / 1_000_000 / elapsed
+	mbps = float64(total)*8 / 1_000_000 / elapsed
 
 	latMu.Lock()
 	if len(latSamps) > 0 {
@@ -653,8 +679,9 @@ func (c *Client) uploadStream(ctx context.Context, deadline time.Time, payload [
 		if err != nil {
 			return total, err
 		}
-		io.Copy(io.Discard, resp.Body)
+		_, readErr := io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
+		if readErr != nil { return total, readErr }
 		total += int64(len(payload))
 	}
 	return total, nil
@@ -680,17 +707,15 @@ func median(samples []float64) float64 {
 	return sorted[n/2]
 }
 
-// mad returns the mean absolute deviation from the median (a measure of jitter).
+// mad returns the median absolute deviation from the median.
 func mad(samples []float64) float64 {
 	if len(samples) == 0 {
 		return 0
 	}
 	m := median(samples)
-	var sum float64
-	for _, v := range samples {
-		sum += math.Abs(v - m)
-	}
-	return sum / float64(len(samples))
+	deviations := make([]float64, len(samples))
+	for i, v := range samples { deviations[i] = math.Abs(v - m) }
+	return median(deviations)
 }
 
 // formatBytes returns a human-readable byte string using decimal (1000-based) units
@@ -751,5 +776,6 @@ func ParseSize(s string) (int64, error) {
 		return 0, fmt.Errorf("parse number in %q: %w", s, err)
 	}
 
+	if val < 0 || val > math.MaxInt64/multiplier { return 0, fmt.Errorf("size out of range") }
 	return val * multiplier, nil
 }

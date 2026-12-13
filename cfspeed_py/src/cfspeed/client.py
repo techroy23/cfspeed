@@ -1,14 +1,16 @@
 """Core cfspeed client — HTTP speed test against Cloudflare's endpoints.
 
-Zero external dependencies. SOCKS5 support via ``pip install cfspeed[socks5]``.
+Zero core dependencies. Explicit HTTP proxies only; unsupported transports fail closed.
 """
 
 from __future__ import annotations
 
+import base64
 import concurrent.futures
 import contextlib
 import dataclasses
 import io
+import http.client
 import json
 import logging
 import math
@@ -16,7 +18,6 @@ import os
 import random
 import re
 import signal
-import socket
 import ssl
 import threading
 import time
@@ -128,10 +129,8 @@ class Options:
     base_url : str
         Base URL of the Cloudflare speed-test endpoint.
     proxy_url : str | None
-        HTTP/HTTPS proxy URL (e.g. ``http://127.0.0.1:3128``).
-        For SOCKS5, install with ``cfspeed[socks5]`` and set the
-        ``all_proxy`` / ``ALL_PROXY`` environment variable — or pass a
-        socks5:// URL here.
+        HTTP proxy URL (e.g. ``http://127.0.0.1:3128``). None means direct.
+        SOCKS5 and HTTPS-to-proxy transports are rejected until implemented and tested.
     """
 
     parallel_streams: int = DEFAULT_PARALLEL
@@ -266,52 +265,50 @@ class Result:
 # ---------------------------------------------------------------------------
 
 
-def _build_proxy_handler(proxy_url: str | None) -> urllib.request.BaseHandler | None:
-    """Build an appropriate proxy handler for *proxy_url*.
-
-    Returns ``None`` when the system default (env-var based) behaviour is
-    desired.  SOCKS5 URLs are delegated to PySocks when available.
-    """
+def _proxy_validation(proxy_url: str | None) -> str | None:
     if proxy_url is None:
-        return None  # Use system env-vars or direct.
-
-    parsed = urllib.parse.urlparse(proxy_url)
-    if parsed.scheme in ("socks5", "socks5h"):
-        return _socks5_handler(proxy_url)
-    return urllib.request.ProxyHandler({
-        "http": proxy_url,
-        "https": proxy_url,
-    })
-
-
-def _socks5_handler(proxy_url: str) -> urllib.request.BaseHandler:
-    """Return a handler that tunnels through SOCKS5 via PySocks."""
+        return None
     try:
-        import socks  # type: ignore[import-untyped]  # noqa: F401
-    except ImportError:
-        raise ProxyError(
-            "SOCKS5 proxy support requires PySocks. "
-            "Install with: pip install cfspeed[socks5]"
-        ) from None
+        u = urllib.parse.urlsplit(proxy_url)
+        if not u.scheme:
+            return "proxy URL missing scheme"
+        if u.scheme != "http":
+            return "unsupported proxy scheme (only HTTP proxy transport is supported)"
+        if not u.hostname or u.port == 0 or u.query or u.fragment or u.path not in ("", "/") or any(c.isspace() or ord(c) < 32 for c in proxy_url):
+            return "invalid proxy URL"
+        if u.username is not None and u.password is None:
+            return "proxy credentials require a username and password"
+    except (ValueError, TypeError):
+        return "invalid proxy URL"
+    return None
 
-    class SOCKS5Handler(urllib.request.HTTPSHandler):  # type: ignore[no-redef]
-        def __init__(self, url: str) -> None:
-            self._proxy_url = url
-            super().__init__()
 
-        def _socks_open(self, req: urllib.request.Request) -> socket.socket:
-            parsed = urllib.parse.urlparse(self._proxy_url)
-            host = parsed.hostname or "127.0.0.1"
-            port = parsed.port or 1080
-            sock = socks.socksocket()
-            sock.set_proxy(socks.SOCKS5, host, port)
-            return sock
+class _ExplicitProxyHandler(urllib.request.ProxyHandler):
+    """An explicit proxy must not be bypassed by NO_PROXY or OS settings."""
+    def proxy_open(self, req, proxy, type):
+        u = urllib.parse.urlsplit(proxy)
+        if u.username is not None:
+            user = urllib.parse.unquote(u.username)
+            password = urllib.parse.unquote(u.password or "")
+            token = base64.b64encode(f"{user}:{password}".encode()).decode("ascii")
+            req.add_unredirected_header("Proxy-Authorization", "Basic " + token)
+        host = u.netloc.rsplit("@", 1)[-1]
+        req.set_proxy(host, "http")
+        return None
 
-        # Override both HTTP and HTTPS connection openings.
-        # We only support HTTP through SOCKS5; HTTPS is handled
-        # by the opener's built-in handler chain.
 
-    return SOCKS5Handler(proxy_url)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _build_proxy_handler(proxy_url: str | None) -> urllib.request.ProxyHandler:
+    error = _proxy_validation(proxy_url)
+    if error:
+        raise ProxyError(error)
+    if proxy_url is None:
+        return urllib.request.ProxyHandler({})
+    return _ExplicitProxyHandler({"http": proxy_url, "https": proxy_url})
 
 
 # ---------------------------------------------------------------------------
@@ -321,7 +318,7 @@ def _socks5_handler(proxy_url: str) -> urllib.request.BaseHandler:
 
 def _make_opener(opts: Options) -> urllib.request.OpenerDirector:
     """Build a :class:`urllib.request.OpenerDirector` respecting *opts*."""
-    handlers: list[urllib.request.BaseHandler] = []
+    handlers: list[urllib.request.BaseHandler] = [_NoRedirect()]
 
     # Proxy
     proxy_handler = _build_proxy_handler(opts.proxy_url)
@@ -345,29 +342,52 @@ def _request(
     method: str,
     path: str,
     body: bytes | None = None,
-) -> tuple[int, bytes, dict[str, str]]:
-    """Perform an HTTP request and return ``(status, body, headers)``."""
+    *,
+    collect: bool = False,
+    limit: float | None = None,
+) -> tuple[int, bytes | int, dict[str, str]]:
+    """Stream successful response bytes; retain only bounded discovery data."""
+    timeout = min(opts.http_timeout_secs, limit) if limit is not None else opts.http_timeout_secs
+    if timeout <= 0:
+        raise CfspeedError("request deadline")
+    deadline = time.perf_counter() + timeout
     url = opts.base_url.rstrip("/") + "/" + path.lstrip("/")
-    req = urllib.request.Request(
-        url,
-        data=body,
-        method=method,
-        headers={"User-Agent": USER_AGENT},
-    )
+    req = urllib.request.Request(url, data=body, method=method,
+        headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
     opener = _make_opener(opts)
     try:
-        with opener.open(req, timeout=opts.http_timeout_secs) as resp:
-            return resp.status, resp.read(), dict(resp.headers)
-    except urllib.error.HTTPError as e:
-        return e.code, e.read(), dict(e.headers)
-    except urllib.error.URLError as e:
-        raise CfspeedError(str(e)) from e
+        with opener.open(req, timeout=timeout) as resp:
+            if not 200 <= resp.status < 300:
+                raise CfspeedError("HTTP request failed")
+            chunks = []
+            count = 0
+            cap = 65536 if collect or method != "GET" else opts.download_payload
+            while True:
+                if time.perf_counter() >= deadline:
+                    raise CfspeedError("request deadline")
+                chunk = resp.read1(65536)
+                if not chunk:
+                    break
+                count += len(chunk)
+                if count > cap:
+                    raise CfspeedError("response exceeds limit")
+                if collect:
+                    chunks.append(chunk)
+            expected = resp.headers.get('Content-Length')
+            if method != 'HEAD' and expected is not None and not resp.headers.get('Transfer-Encoding') and count != int(expected):
+                raise CfspeedError('incomplete HTTP response')
+            return resp.status, b"".join(chunks) if collect else count, dict(resp.headers)
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        raise CfspeedError("HTTP status %d" % exc.code) from None
+    except (OSError, ValueError, http.client.HTTPException):
+        raise CfspeedError("HTTP request failed") from None
 
 
-def _head(opts: Options, path: str) -> float:
+def _head(opts: Options, path: str, limit: float | None = None) -> float:
     """Perform a HEAD request and return round-trip time in seconds."""
     t0 = time.perf_counter()
-    _request(opts, "HEAD", path)
+    _request(opts, "HEAD", path, limit=limit)
     return time.perf_counter() - t0
 
 
@@ -376,23 +396,17 @@ def _head(opts: Options, path: str) -> float:
 # ---------------------------------------------------------------------------
 
 
-def _loaded_latency_loop(
-    opts: Options,
-    cancel: threading.Event,
-    results: list[float],
-    lock: threading.Lock,
-) -> None:
-    """Background loop emitting HEAD probes every 500 ms."""
-    while not cancel.is_set():
-        t0 = time.perf_counter()
+def _loaded_latency_loop(opts, cancel, results, lock, deadline):
+    while not cancel.wait(0.5):
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            break
         try:
-            _request(opts, "HEAD", "/__down?bytes=0")
-            elapsed = time.perf_counter() - t0
+            elapsed = _head(opts, "/__down?bytes=0", remaining)
             with lock:
-                results.append(elapsed * 1000)  # ms
-        except Exception:
+                results.append(elapsed * 1000)
+        except CfspeedError:
             pass
-        cancel.wait(0.5)
 
 
 # ---------------------------------------------------------------------------
@@ -419,20 +433,30 @@ class Client:
     # -- proxy ----------------------------------------------------------------
 
     def _validate_proxy(self) -> None:
-        url = self._opts.proxy_url
-        if url is None:
-            return
-        parsed = urllib.parse.urlparse(url)
-        if not parsed.scheme:
-            self._proxy_error = (
-                f"proxy URL missing scheme: {url!r} "
-                "(use e.g. http://127.0.0.1:3128)"
-            )
-        elif parsed.scheme not in ("http", "https", "socks5", "socks5h"):
-            self._proxy_error = (
-                f"unsupported proxy scheme: {parsed.scheme!r} "
-                "(use http, https, socks5, or socks5h)"
-            )
+        self._proxy_error = _proxy_validation(self._opts.proxy_url)
+
+    def _validate(self, timeout: float | None = None) -> None:
+        if self._proxy_error:
+            raise ProxyError(self._proxy_error)
+        o = self._opts
+        try:
+            u = urllib.parse.urlsplit(o.base_url)
+            _ = u.port
+            valid = (u.scheme in ("http", "https") and u.hostname and u.username is None
+                     and not u.query and not u.fragment and not any(c.isspace() for c in o.base_url))
+            if not valid:
+                raise ValueError()
+            if not (isinstance(o.parallel_streams, int) and isinstance(o.latency_sample_count, int)
+                    and 1 <= o.latency_sample_count <= 10000
+                    and isinstance(o.download_payload_bytes, int) and 1 <= o.download_payload_bytes <= 2147483647
+                    and isinstance(o.upload_payload_bytes, int) and 1 <= o.upload_payload_bytes <= 256*MIB
+                    and 0 < o.measure_duration_secs <= 86400 and 0 < o.http_timeout_secs <= 86400
+                    and (timeout is None or 0 < timeout <= 86400)):
+                raise ValueError()
+        except (ValueError, TypeError, OverflowError):
+            raise CfspeedError("invalid measurement options (upload limit 256 MiB)") from None
+        if self._cancel.is_set():
+            raise CfspeedError("test cancelled")
 
     @property
     def proxy_error(self) -> str | None:
@@ -455,7 +479,7 @@ class Client:
     def _discover(self) -> tuple[str, str]:
         """Query /cdn-cgi/trace and return ``(colo, server)``."""
         try:
-            _, body, _ = _request(self._opts, "GET", "/cdn-cgi/trace")
+            _, body, _ = _request(self._opts, "GET", "/cdn-cgi/trace", collect=True)
             text = body.decode("utf-8", errors="replace")
             colo = ""
             server = ""
@@ -480,6 +504,7 @@ class Client:
         tuple[float, float]
             ``(median_latency_ms, jitter_ms)`` — jitter is median absolute deviation.
         """
+        self._validate(timeout)
         samples: list[float] = []
         n = self._opts.latency_sample_count
 
@@ -489,7 +514,7 @@ class Client:
             if self._cancel.is_set() or time.perf_counter() >= deadline:
                 break
             try:
-                rtt = _head(self._opts, "/__down?bytes=0")
+                rtt = _head(self._opts, "/__down?bytes=0", deadline-time.perf_counter())
                 samples.append(rtt * 1000)  # ms
             except Exception:
                 pass
@@ -503,142 +528,60 @@ class Client:
 
     # -- download -------------------------------------------------------------
 
-    def run_download(
-        self,
-        timeout: float | None = None,
-    ) -> tuple[float, float, int, int]:
-        """Run the download speed phase.
-
-        Returns
-        -------
-        tuple[float, float, int, int]
-            ``(mbps, loaded_latency_ms, total_bytes, failed_streams)``
-        """
-        parallel = self._opts.parallel_count
-        dur = self._opts.measure_duration_secs
-        deadline = (time.perf_counter() + dur) if dur > 0 else float("inf")
-        if timeout is not None:
-            deadline = min(deadline, time.perf_counter() + timeout)
-
-        # Loaded-latency background
+    def _phase(self, upload: bool, timeout: float | None) -> tuple[float, float, int, int]:
+        self._validate(timeout)
+        payload = os.urandom(self._opts.upload_payload) if upload else None
+        start = time.perf_counter()
+        duration = self._opts.measure_duration_secs
+        deadline = start + (min(duration, timeout) if timeout is not None else duration)
         loaded_latencies: list[float] = []
         loaded_lock = threading.Lock()
         loaded_done = threading.Event()
-
-        bg = threading.Thread(
-            target=_loaded_latency_loop,
-            args=(self._opts, loaded_done, loaded_latencies, loaded_lock),
-            daemon=True,
-        )
+        bg = threading.Thread(target=_loaded_latency_loop,
+            args=(self._opts, loaded_done, loaded_latencies, loaded_lock, deadline))
         bg.start()
 
-        total_bytes = 0
-        failed_count = 0
-        total_lock = threading.Lock()
-        fail_lock = threading.Lock()
-
-        def _stream_worker() -> None:
-            nonlocal total_bytes, failed_count
-            payload = self._opts.download_payload
-            while True:
-                if self._cancel.is_set() or time.perf_counter() >= deadline:
-                    return
+        def worker() -> tuple[int, int]:
+            total = 0
+            while not self._cancel.is_set():
+                remaining = deadline-time.perf_counter()
+                if remaining <= 0.002:
+                    break
+                nonce = os.urandom(12).hex()
                 try:
-                    _, body, _ = _request(
-                        self._opts,
-                        "GET",
-                        f"/__down?bytes={payload}",
-                    )
-                    with total_lock:
-                        total_bytes += len(body)
-                except Exception:
-                    with fail_lock:
-                        failed_count += 1
+                    if upload:
+                        _request(self._opts, "POST", "/__up?nocache="+nonce, body=payload, limit=remaining)
+                        total += len(payload)
+                    else:
+                        _, count, _ = _request(self._opts, "GET",
+                            f"/__down?bytes={self._opts.download_payload}&nocache={nonce}", limit=remaining)
+                        total += count
+                except CfspeedError:
+                    return total, int(not self._cancel.is_set() and deadline-time.perf_counter()>0.002)
+            return total, 0
 
-        workers = min(parallel, 64)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(_stream_worker) for _ in range(workers)]
-            concurrent.futures.wait(futures)
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=self._opts.parallel_count) as pool:
+                futures = [pool.submit(worker) for _ in range(self._opts.parallel_count)]
+                results = [f.result() for f in futures]
+            elapsed = time.perf_counter()-start
+        finally:
+            loaded_done.set()
+            bg.join()
+        if self._cancel.is_set():
+            raise CfspeedError("test cancelled")
+        total = sum(r[0] for r in results)
+        if not total:
+            raise CfspeedError("zero successful transfer bytes")
+        return total*8/elapsed/Mbit, _median(loaded_latencies), total, sum(r[1] for r in results)
 
-        loaded_done.set()
-        bg.join(timeout=2)
+    def run_download(self, timeout: float | None = None) -> tuple[float, float, int, int]:
+        """Run a download phase; return Mbps, loaded latency, bytes and failed workers."""
+        return self._phase(False, timeout)
 
-        elapsed = min(dur, time.perf_counter() + dur - (deadline - dur))
-        # Actually, compute real elapsed
-        real_elapsed = min(dur, (deadline if dur > 0 else time.perf_counter()) - (deadline - dur))
-
-        # Simpler: elapsed is the measure duration unless we were cut short
-        elapsed = dur if dur > 0 else 1.0
-
-        mbps = (total_bytes * 8) / (elapsed * Mbit) if elapsed > 0 else 0
-        loaded_ms = _median(loaded_latencies) if loaded_latencies else 0.0
-
-        return mbps, loaded_ms, total_bytes, failed_count
-
-    # -- upload ---------------------------------------------------------------
-
-    def run_upload(
-        self,
-        timeout: float | None = None,
-    ) -> tuple[float, float, int, int]:
-        """Run the upload speed phase.
-
-        Returns
-        -------
-        tuple[float, float, int, int]
-            ``(mbps, loaded_latency_ms, total_bytes, failed_streams)``
-        """
-        parallel = self._opts.parallel_count
-        dur = self._opts.measure_duration_secs
-        deadline = (time.perf_counter() + dur) if dur > 0 else float("inf")
-        if timeout is not None:
-            deadline = min(deadline, time.perf_counter() + timeout)
-
-        # Loaded-latency background
-        loaded_latencies: list[float] = []
-        loaded_lock = threading.Lock()
-        loaded_done = threading.Event()
-
-        bg = threading.Thread(
-            target=_loaded_latency_loop,
-            args=(self._opts, loaded_done, loaded_latencies, loaded_lock),
-            daemon=True,
-        )
-        bg.start()
-
-        total_bytes = 0
-        failed_count = 0
-        total_lock = threading.Lock()
-        fail_lock = threading.Lock()
-
-        def _stream_worker() -> None:
-            nonlocal total_bytes, failed_count
-            while True:
-                if self._cancel.is_set() or time.perf_counter() >= deadline:
-                    return
-                payload_bytes = self._opts.upload_payload
-                body = os.urandom(payload_bytes)  # lazy per-stream
-                try:
-                    _request(self._opts, "POST", "/__up", body=body)
-                    with total_lock:
-                        total_bytes += payload_bytes
-                except Exception:
-                    with fail_lock:
-                        failed_count += 1
-
-        workers = min(parallel, 64)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(_stream_worker) for _ in range(workers)]
-            concurrent.futures.wait(futures)
-
-        loaded_done.set()
-        bg.join(timeout=2)
-
-        elapsed = dur if dur > 0 else 1.0
-        mbps = (total_bytes * 8) / (elapsed * Mbit) if elapsed > 0 else 0
-        loaded_ms = _median(loaded_latencies) if loaded_latencies else 0.0
-
-        return mbps, loaded_ms, total_bytes, failed_count
+    def run_upload(self, timeout: float | None = None) -> tuple[float, float, int, int]:
+        """Run an upload phase; return Mbps, loaded latency, bytes and failed workers."""
+        return self._phase(True, timeout)
 
     # -- full run -------------------------------------------------------------
 

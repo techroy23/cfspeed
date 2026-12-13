@@ -23,6 +23,9 @@ class StrictFixtureServer(http.server.ThreadingHTTPServer):
         self.fail = False
         self.disconnects = 0
         self.errors = []
+        self.requests = 0
+        self.redirects = 0
+        self.redirect = False
         self.lock = threading.Lock()
         super().__init__(*args, **kwargs)
 
@@ -49,9 +52,27 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+    def record(self):
+        with self.server.lock:
+            self.server.requests += 1
+            if self.path.startswith('/redirect-target'):
+                self.server.redirects += 1
+        if self.server.redirect and not self.path.startswith('/redirect-target'):
+            self.send_response(302)
+            self.send_header('Location', '/redirect-target')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return True
+        if self.path.startswith('/redirect-target'):
+            self.reply(200)
+            return True
+        return False
     def do_HEAD(self):
-        self.reply(200)
+        if not self.record():
+            self.reply(200)
     def do_GET(self):
+        if self.record():
+            return
         if self.path.startswith("/cdn-cgi/trace"):
             self.reply(200,b"colo=TEST\nloc=US\n")
         elif self.server.fail:
@@ -62,6 +83,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers["Content-Length"])
         self.rfile.read(length)
+        if self.record():
+            return
         self.reply(503 if self.server.fail else 200,b"ok")
 
 def check(command):
@@ -90,11 +113,23 @@ def check(command):
         assert p.stderr.strip(), "Expected diagnostic on stderr"
         assert not any(s in p.stderr.lower() for s in ("traceback (most recent call last)", "panic:", "thread 'main' panicked", "unhandled exception", "segmentation fault", "fatal error:")),p.stderr
         server.fail=False
-        p=subprocess.run(command+args+["--proxy","invalid"],cwd=ROOT,capture_output=True,text=True,timeout=40)
-        assert p.returncode==1,("Expected controlled failure, not a crash",p.returncode,p.stdout,p.stderr)
-        assert not p.stdout.strip(),("Unexpected stdout on failure",p.stdout)
-        assert p.stderr.strip(), "Expected diagnostic on stderr"
-        assert not any(s in p.stderr.lower() for s in ("traceback (most recent call last)", "panic:", "thread 'main' panicked", "unhandled exception", "segmentation fault", "fatal error:")),p.stderr
+        # Refuse redirects even if the target is reachable.
+        server.redirect=True
+        p=subprocess.run(command+args,cwd=ROOT,capture_output=True,text=True,timeout=40)
+        assert p.returncode==1 and not p.stdout.strip() and p.stderr.strip(), (p.returncode,p.stdout,p.stderr)
+        assert server.redirects==0, "Redirect followed by client"
+        server.redirect=False
+
+        # Every invalid configuration must fail before making any request.
+        for invalid in (["--proxy","invalid"], ["--proxy",""], ["--duration","0"],
+                        ["--duration","nan"], ["--upload-size","0B"]):
+            before=server.requests
+            p=subprocess.run(command+args+invalid,cwd=ROOT,capture_output=True,text=True,timeout=40)
+            assert p.returncode==1,("Expected controlled failure, not a crash",invalid,p.returncode,p.stdout,p.stderr)
+            assert not p.stdout.strip(),("Unexpected stdout on failure",invalid,p.stdout)
+            assert p.stderr.strip(),("Expected diagnostic on stderr",invalid)
+            assert not any(s in p.stderr.lower() for s in ("traceback (most recent call last)", "panic:", "thread 'main' panicked", "unhandled exception", "segmentation fault", "fatal error:")),p.stderr
+            assert server.requests==before,("Invalid options made network requests",invalid)
     finally:
         server.shutdown()
         server.server_close()

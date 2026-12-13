@@ -10,7 +10,7 @@
 
 **cfspeed** measures your connection to the nearest Cloudflare edge using speed.cloudflare.com. It runs parallel HTTP streams for download and upload, measures idle and loaded latency, and outputs CLI results or JSON.
 
-Zero core dependencies. **Proxy caveat:** the legacy SOCKS5 implementation has a known socket-hook defect; do not rely on it for proxy-only traffic. See [project gaps](../PROJECT.md).
+Zero core dependencies. Explicit HTTP proxies only. Invalid, empty, SOCKS5 and HTTPS-to-proxy configurations fail closed. Environment proxies are not applied implicitly.
 
 ---
 
@@ -43,7 +43,7 @@ cfspeed --json | jq .download_mbps
 
 # Behind a proxy
 cfspeed --proxy http://127.0.0.1:3128
-# SOCKS5 configuration is currently unreliable; see proxy caveat below.
+# SOCKS5 is rejected until routing is implemented and tested.
 ```
 
 **CLI flags:**
@@ -55,7 +55,7 @@ cfspeed --proxy http://127.0.0.1:3128
 | `--download-size` | `-ds` | 10MiB | Bytes per download stream |
 | `--upload-size` | `-us` | 10MiB | Bytes per upload stream |
 | `--http-timeout` | `-t` | 30 | Per-request timeout (seconds) |
-| `--proxy` | `-x` | - | Proxy URL (`http://...`, `socks5://...`) |
+| `--proxy` | `-x` | - | HTTP proxy URL (`http://...`) |
 | `--insecure` | `-k` | false | Skip TLS verification |
 | `--json` | `-j` | false | Output as JSON |
 
@@ -81,7 +81,7 @@ client = Client(
     http_timeout_secs=30.0,   # Request timeout
     insecure=False,           # Skip TLS verification
     base_url="https://speed.cloudflare.com",
-    proxy_url=None,           # http:// or socks5:// URL
+    proxy_url=None,           # http:// URL
 )
 ```
 
@@ -220,7 +220,13 @@ Download and upload run background HEAD probes every 500ms to measure loaded lat
 
 ## Proxy support
 
-### HTTP / HTTPS
+HTTP proxy transport is supported in source, including CONNECT for HTTPS targets; authenticated and CONNECT routing require integration tests. Invalid/empty proxies and unsupported SOCKS5/HTTPS-to-proxy transports are rejected. No environment proxy is selected automatically. The legacy SOCKS5 extra is retained for installation compatibility but does not enable routing.
+
+```sh
+cfspeed --proxy http://127.0.0.1:3128
+```
+
+## HTTP / HTTPS
 
 HTTP proxy configuration is implemented; routing has not been integration-tested:
 
@@ -267,7 +273,7 @@ pytest tests/ -v    # 26 tests
 
 ## Requirements
 
-- **Python >= 3.10**
+- **Python >= 3.11 (maintained runtime)**
 - Zero required dependencies
 - Optional: `PySocks>=1.7.1` for legacy SOCKS5 configuration (known defect; see above)
 
@@ -292,3 +298,5 @@ A: cfspeed uses Cloudflare's own speed test infrastructure (same one at speed.cl
 ## License
 
 MIT (c) 2026 techroy23
+
+Security hardening candidate: upload payload limit 256 MiB, download request limit 2,147,483,647 bytes, durations/timeouts at most 24 hours, latency probes 1–10,000. Invalid settings fail before traffic. Python socket inactivity timeouts do not guarantee a strict wall-clock deadline for every possible network failure.

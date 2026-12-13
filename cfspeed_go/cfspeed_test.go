@@ -329,7 +329,8 @@ func TestColoEndpointFailure(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			chunk := make([]byte, 65536)
 			for written := 0; written < size; written += len(chunk) {
-				w.Write(chunk)
+				n := min(size-written, len(chunk))
+				if _, err := w.Write(chunk[:n]); err != nil { return }
 			}
 		case "/__up":
 			io.Copy(io.Discard, r.Body)
@@ -1012,4 +1013,53 @@ func TestStringShowsLoadedLatencyUpload(t *testing.T) {
 		t.Errorf("String() output should show loaded latency as down/up format")
 	}
 	t.Logf("String output:\n%s", output)
+}
+
+// Security regression tests: invalid proxy must fail before contacting the origin.
+func TestSecurityInvalidProxyFailsClosed(t *testing.T) {
+ srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("unexpected direct request") }))
+ defer srv.Close()
+ for _, p := range []string{"", "invalid", "ftp://127.0.0.1", "http://user:secret@%zz"} {
+  c := New(WithBaseURL(srv.URL), WithProxy(p), WithLatencySamples(1))
+  if _,err := c.Run(context.Background()); err == nil || strings.Contains(err.Error(),"secret") { t.Errorf("expected redacted proxy failure: %v",err) }
+  if _,_,err := c.RunLatency(context.Background()); err == nil { t.Error("latency accepted invalid proxy") }
+  if _,_,_,err := c.RunDownload(context.Background()); err == nil { t.Error("download accepted invalid proxy") }
+  if _,_,_,err := c.RunUpload(context.Background()); err == nil { t.Error("upload accepted invalid proxy") }
+ }
+}
+func TestSecurityRejectHTTPErrorAndRedirect(t *testing.T) {
+ srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { if r.URL.Path == "/redirect" { http.Redirect(w,r,"/unexpected",302);return }; if r.URL.Path == "/unexpected" { t.Error("redirect followed") }; w.WriteHeader(503);w.Write([]byte("not a successful transfer")) }))
+ defer srv.Close()
+ c := New(WithBaseURL(srv.URL), WithLatencySamples(1), WithMeasureDuration(100*time.Millisecond), WithParallelStreams(1), WithUploadPayload(1024))
+ if _,_,err := c.RunLatency(context.Background()); err == nil { t.Error("503 counted as latency") }
+ if _,_,_,err := c.RunDownload(context.Background()); err == nil { t.Error("503 counted as download") }
+ if _,_,_,err := c.RunUpload(context.Background()); err == nil { t.Error("503 counted as upload") }
+ if _,err := c.doReq(context.Background(),http.MethodGet,srv.URL+"/redirect",nil); err == nil { t.Error("redirect accepted") }
+}
+func TestSecurityMADAndSizeOverflow(t *testing.T) {
+ if got:=mad([]float64{1,2,100});got!=1 { t.Errorf("MAD = %v",got) }
+ if _,err:=ParseSize("9223372036854775807GB");err==nil { t.Error("size overflow accepted") }
+}
+
+func TestSecurityExplicitProxyRouting(t *testing.T) {
+ t.Setenv("NO_PROXY", "*")
+ proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+  if r.URL.Host != "127.0.0.1:1" || r.Method != http.MethodHead { t.Errorf("unexpected proxy request: %s %s",r.Method,r.URL) }
+  w.WriteHeader(200)
+ }))
+ defer proxy.Close()
+ c := New(WithBaseURL("http://127.0.0.1:1"),WithProxy(proxy.URL),WithLatencySamples(1),WithHTTPTimeout(time.Second))
+ if _,_,err := c.RunLatency(context.Background());err != nil { t.Fatalf("explicit proxy was not used: %v",err) }
+}
+
+// A truncated body must not be counted as a successful transfer.
+func TestSecurityTruncatedDownload(t *testing.T) {
+ srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+  w.Header().Set("Content-Length","1024")
+  w.WriteHeader(http.StatusOK)
+  if r.Method != http.MethodHead { _,_ = w.Write([]byte("short")) }
+ }))
+ defer srv.Close()
+ c := New(WithBaseURL(srv.URL),WithParallelStreams(1),WithDownloadPayload(1024),WithMeasureDuration(time.Second),WithHTTPTimeout(time.Second))
+ if _,_,n,err := c.RunDownload(context.Background()); err == nil || n != 0 { t.Errorf("truncated response accepted: bytes=%d err=%v",n,err) }
 }

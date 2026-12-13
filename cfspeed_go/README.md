@@ -1,6 +1,6 @@
 # cfspeed — Go
 
-Go 1.22+, standard library only. Original Go SDK and CLI. See the [main guide](../README.md), [measurement contract](../specs/algorithm.md) and [known gaps](../PROJECT.md).
+Go 1.26+ recommended (supported upstream security releases), standard library only. Original Go SDK and CLI. See the [main guide](../README.md), [measurement contract](../specs/algorithm.md) and [known gaps](../PROJECT.md).
 
 ## CLI
 
@@ -79,7 +79,7 @@ func main() {
 
 ## Proxy caveat
 
-HTTP and SOCKS5 configuration are implemented, but proxy routing has not been integration-tested. A malformed proxy may result in direct traffic; the CLI warns and continues. Do not use this port where fail-closed routing is required until that issue is resolved. See [PROJECT.md](../PROJECT.md) for measurement and HTTP status-accounting differences.
+HTTP and SOCKS5 configuration are implemented, but proxy routing has not been integration-tested. Invalid or explicitly empty proxy configuration is rejected before network access. Positive HTTP/SOCKS proxy routing still requires integration tests. See [PROJECT.md](../PROJECT.md) for measurement and HTTP status-accounting differences.
 
 ## Tests
 
@@ -92,3 +92,5 @@ go build -o /dev/null ./cmd/cfspeed/
 ```
 
 Module path: `github.com/techroy23/cfspeed/cfspeed_go`.
+
+Security hardening candidate: upload payload limit 256 MiB, download request limit 2,147,483,647 bytes, durations and request timeouts at most 24 hours, latency probes 1–10,000. Invalid settings fail before traffic; redirects are rejected. No automatic discovery fallback. Jitter uses median absolute deviation. Go 1.22 remains the module language floor, not a supported security toolchain.

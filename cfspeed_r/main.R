@@ -47,7 +47,7 @@ opts <- function(args) {
 }
 request <- function(o,path,mode,t,payload="") {
   if(t<=0) bad()
-  a<-c("--kill-after=1s",sprintf("%.6fs",t+0.25),"/usr/bin/curl","-q","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",sprintf("%.6f",max(t,0.001)),"--header","Accept-Encoding: identity")
+  a<-c("--kill-after=1s",sprintf("%.6fs",t+0.25),"/usr/bin/curl","-q","--globoff","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",sprintf("%.6f",max(t,0.001)),"--header","Accept-Encoding: identity")
   if(mode=="trace") a<-c(a,"--max-filesize","65536","--write-out","\n%{http_code}")
   else {
     a<-c(a,"--output","/dev/null","--write-out","%{http_code} %{size_download} %{size_upload} %{time_total}")

@@ -29,7 +29,7 @@ int sizeArg(string raw){
 }
 string request(Options o,string path,string mode,double limit,string payload=""){
  if(limit<=0)throw new Exception("Deadline");
- string[] args=["curl","-q","--silent","--fail","--proto","=http,https","--noproxy","*","--proxy","","--max-time",format("%.6f",max(0.001,limit)),"--header","Accept-Encoding: identity"];
+ string[] args=["curl","-q","--globoff","--silent","--fail","--proto","=http,https","--noproxy","*","--proxy","","--max-time",format("%.6f",max(0.001,limit)),"--header","Accept-Encoding: identity"];
  if(mode=="trace")args~=["--max-filesize","65536","--write-out","\n%{http_code}"];
  else {
   args~=["--output","/dev/null","--write-out","%{http_code} %{size_download} %{size_upload} %{time_total}"];

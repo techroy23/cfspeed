@@ -42,7 +42,7 @@ proc startJob(o: Options, path: string, timeout: float, mode: string, payload = 
   let prefix = o.workdir / hexBytes(urandom(16))
   let stats = prefix & ".stats"
   let body = prefix & ".body"
-  var args = @["-q", "--silent", "--fail", "--proto", "=http,https", "--noproxy", "*", "--proxy", "", "--max-time", formatFloat(max(timeout,0.001),ffDecimal,6), "--header", "Accept-Encoding: identity",
+  var args = @["-q", "--globoff", "--silent", "--fail", "--proto", "=http,https", "--noproxy", "*", "--proxy", "", "--max-time", formatFloat(max(timeout,0.001),ffDecimal,6), "--header", "Accept-Encoding: identity",
     "--write-out", "%output{" & stats & "}%{http_code} %{size_download} %{size_upload} %{time_total}"]
   if mode == "trace":
     args.add(@["--max-filesize","65536","--output",body])

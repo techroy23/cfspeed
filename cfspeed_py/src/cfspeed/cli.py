@@ -67,7 +67,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--proxy", "-x",
         type=str,
         default=None,
-        help="HTTP/HTTPS/SOCKS5 proxy URL (e.g. http://127.0.0.1:3128)",
+        help="HTTP proxy URL (e.g. http://127.0.0.1:3128)",
     )
     p.add_argument(
         "--json", "-j",
@@ -78,7 +78,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--timeout",
         type=float,
         default=None,
-        help="Overall test timeout in seconds (default: no limit)",
+        help="Additional per-phase timeout in seconds (default: no limit)",
     )
     return p
 
@@ -110,7 +110,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # Check proxy error
     if client.proxy_error:
-        print(f"warning: {client.proxy_error}", file=sys.stderr)
+        print(f"error: {client.proxy_error}", file=sys.stderr)
+        return 1
 
     # Set up signal handling for clean cancellation
     def _on_sigint(signum: int, frame: object) -> None:

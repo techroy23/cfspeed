@@ -16,7 +16,7 @@ let request o path mode t payload =
  if t<=0. then bad ();
  let file=Filename.temp_file "cfspeed-ml-" ".out" in
  Fun.protect ~finally:(fun()->Sys.remove file) (fun()->
-  let common=["timeout";"--kill-after=1s";Printf.sprintf "%.6fs" (t+.0.25);"curl";"-q";"--silent";"--fail";"--proto";"=http,https";"--noproxy";"*";"--proxy";"";"--max-time";Printf.sprintf "%.6f" (max 0.001 t);"--header";"Accept-Encoding: identity"] in
+  let common=["timeout";"--kill-after=1s";Printf.sprintf "%.6fs" (t+.0.25);"curl";"-q";"--globoff";"--silent";"--fail";"--proto";"=http,https";"--noproxy";"*";"--proxy";"";"--max-time";Printf.sprintf "%.6f" (max 0.001 t);"--header";"Accept-Encoding: identity"] in
   let extra=if mode="trace" then ["--max-filesize";"65536";"--write-out";"\n%{http_code}"] else ["--output";"/dev/null";"--write-out";"%{http_code} %{size_download} %{size_upload} %{time_total}"]@(if mode="head" then ["--head"] else if mode="up" then ["--header";"Content-Type: application/octet-stream";"--data-binary";"@"^payload] else []) in
   let fd=Unix.openfile file [Unix.O_WRONLY;Unix.O_TRUNC;Unix.O_CLOEXEC] 0o600 and null=Unix.openfile "/dev/null" [Unix.O_RDWR;Unix.O_CLOEXEC] 0 in
   let pid=Fun.protect ~finally:(fun()->Unix.close fd;Unix.close null) (fun()->Unix.create_process "timeout" (Array.of_list (common@extra@[o.base^path])) null fd null) in

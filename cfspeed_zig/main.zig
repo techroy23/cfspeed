@@ -31,7 +31,7 @@ fn request(o: Options,mode:Mode,limit:f64,nonce:u64,payload:[]const u8, allocato
     var arena=std.heap.ArenaAllocator.init(A);defer arena.deinit();const a=arena.allocator();
     var args=std.ArrayList([]const u8).init(a);
     const time=try std.fmt.allocPrint(a,"{d:.6}",.{@max(0.001,limit)});
-    try args.appendSlice(&.{"curl","-q","--silent","--fail","--proto","=http,https","--noproxy","","--proxy",o.proxy,"--max-time",time,"--user-agent","cfspeed/1.0","--header","Accept-Encoding: identity"});
+    try args.appendSlice(&.{"curl","-q","--globoff","--silent","--fail","--proto","=http,https","--noproxy","","--proxy",o.proxy,"--max-time",time,"--user-agent","cfspeed/1.0","--header","Accept-Encoding: identity"});
     if(o.insecure)try args.append("--insecure");
     const path= switch(mode){
         .trace=>"/cdn-cgi/trace",.probe=>"/__down?bytes=0",

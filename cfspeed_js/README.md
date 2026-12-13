@@ -1,6 +1,6 @@
 # Node.js cfspeed (experimental)
 
-Node.js 20.3+; no third-party dependencies. Not published to npm.
+Node.js 22+ (maintained releases); no third-party dependencies. Not published to npm.
 
     node cfspeed_js/cli.js --duration 5 --parallel 4 --json
     cd cfspeed_js && npm test

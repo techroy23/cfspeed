@@ -89,7 +89,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
  prefix := o.workdir+'/r'+id.str()
  stats := prefix+'.stats'
  body := prefix+'.body'
- mut args := ['-q','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total}']
+ mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total}']
  if mode=='trace' { args << ['--max-filesize','65536','--output',body] }
  else {
   args << ['--output','/dev/null']
