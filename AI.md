@@ -1,3 +1,7 @@
 # Contributor / AI guide
 
 Read [specs/algorithm.md](specs/algorithm.md) and [PROJECT.md](PROJECT.md) before touching any port. Keep implementations independent and APIs idiomatic, with shared units, JSON keys, and behavior. Prefer standard libraries. Explicitly document capability gaps instead of pretending unsupported transports work. Test with loopback servers by default; real Cloudflare load tests are opt-in. Keep CLI stdout machine-readable in JSON mode; never log proxy credentials. Do not publish packages or merge changes automatically. Update tests and documentation alongside implementation changes.
+
+## GitHub Actions maintenance
+
+Use the latest stable upstream major tag for every action, verified against official releases and action metadata. Do not confuse action versions with language/compiler versions; retain the tested language matrix unless intentionally changing it. Check raw job logs as well as conclusions, including expected disconnect counts, unexpected exceptions and deprecation warnings. Dependabot checks Actions updates weekly; review and test its PRs before merging. If the newest upstream action still uses a deprecated runner runtime, document the limitation rather than inventing a newer tag or suppressing warnings.
