@@ -38,7 +38,7 @@ Pick **one** of the commands below. Install its required runtime/compiler first.
 | [Dart](cfspeed_dart/README.md) | Dart 3.x SDK | `dart run cfspeed_dart/main.dart --duration 5 --json` |
 | [Ruby](cfspeed_rb/README.md) | Ruby 3.2+ | `ruby cfspeed_rb/cfspeed.rb --duration 5 --json` |
 | [C](cfspeed_c/README.md) | C11, pthreads, libcurl | [Build instructions](#compiled-ports) |
-| [Nim](cfspeed_nim/README.md) | Nim 1.6+ with ORC, curl | [Build instructions](#compiled-ports) |
+| [Nim](cfspeed_nim/README.md) | Nim 1.6+ with ORC, curl 8.3+ | [Build instructions](#compiled-ports) |
 | [D](cfspeed_d/README.md) | LDC, curl | [Build instructions](#compiled-ports) |
 | [Crystal](cfspeed_cr/README.md) | Crystal 1.x, curl | [Build instructions](#compiled-ports) |
 | [Lua](cfspeed_lua/README.md) | Lua 5.4, luv, lua-cjson, curl | `lua5.4 cfspeed_lua/main.lua --duration 5 --json` |
@@ -78,7 +78,7 @@ cc -std=c11 -O2 -pthread cfspeed_c/main.c -lcurl -lm -o dist/cfspeed-c
 ./dist/cfspeed-c --duration 5 --json
 
 # Nim
-nim c --threads:on --mm:orc -d:release -o:dist/cfspeed-nim cfspeed_nim/main.nim
+nim c --mm:orc -d:release -o:dist/cfspeed-nim cfspeed_nim/main.nim
 ./dist/cfspeed-nim --duration 5 --json
 
 # D
