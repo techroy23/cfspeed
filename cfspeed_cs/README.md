@@ -30,3 +30,7 @@ SDK: using Cfspeed; using var c = new SpeedClient(new Options()); var result = a
 ## Compatibility
 
 C# 10 language features and explicit JSON field names are shared across the six targets. Direct HTTP(S), cancellation, and unauthenticated HTTP/SOCKS5 proxy configuration are available in source. HTTPS-to-proxy transport requires .NET 8 or newer and is rejected before networking on .NET 6/7. Authenticated proxy, protocol selection and NuGet distribution are not implemented. Positive proxy routing, resource and TLS tests remain release-readiness gates. CI tests each target against its matching installed runtime; Windows and macOS verification remains pending.
+
+## Resource safety limits
+
+Maximum upload payload 256 MiB (shared across workers), maximum download request 2,147,483,647 bytes, duration and request timeout at most 24 hours each, and at most 10,000 idle probes. Successful download responses may not exceed the requested size; discovery and other response bodies are capped at 64 KiB. Invalid discovery fields are ignored. These are per-run bounds, not a total bandwidth budget or a process-wide memory guarantee. Early upload acknowledgement and all supported proxy/TLS paths remain separate release gates.

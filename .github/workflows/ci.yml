@@ -58,7 +58,7 @@ jobs:
       - run: npm test
         working-directory: cfspeed_js
       - run: python -m pip install jsonschema
-      - run: python tests/conformance/cli_test.py -- node cfspeed_js/cli.js
+      - run: python tests/conformance/cli_test.py --resource-gates -- node cfspeed_js/cli.js
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -68,7 +68,7 @@ jobs:
       - run: cargo test --manifest-path cfspeed_rs/Cargo.toml
       - run: cargo build --release --manifest-path cfspeed_rs/Cargo.toml
       - run: python -m pip install jsonschema
-      - run: python tests/conformance/cli_test.py -- cfspeed_rs/target/release/cfspeed-rs
+      - run: python tests/conformance/cli_test.py --resource-gates -- cfspeed_rs/target/release/cfspeed-rs
       - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-rust-linux
@@ -105,7 +105,7 @@ jobs:
           python-version: '3.14'
       - run: python -m pip install 'jsonschema>=4.18,<5'
       - run: python -c "from jsonschema import Draft202012Validator; Draft202012Validator.check_schema({'type':'object'})"
-      - run: python tests/conformance/cli_test.py -- dotnet dist/dotnet/cfspeed.dll
+      - run: python tests/conformance/cli_test.py --resource-gates -- dotnet dist/dotnet/cfspeed.dll
       - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-dotnet-${{ matrix.major }}
