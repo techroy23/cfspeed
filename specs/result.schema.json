@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cfspeed v1 result",
+  "type": "object",
+  "required": [
+    "download_mbps",
+    "upload_mbps",
+    "latency_ms",
+    "jitter_ms",
+    "timestamp",
+    "download_bytes",
+    "upload_bytes",
+    "parallel_streams"
+  ],
+  "properties": {
+    "download_mbps": {
+      "type": "number",
+      "minimum": 0
+    },
+    "upload_mbps": {
+      "type": "number",
+      "minimum": 0
+    },
+    "latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "jitter_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "loaded_latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "upload_loaded_latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "colo": {
+      "type": "string"
+    },
+    "server": {
+      "type": "string"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "download_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "upload_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "parallel_streams": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64
+    },
+    "failed_streams": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": true
+}
