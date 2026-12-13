@@ -76,3 +76,7 @@ Historical pre-audit baseline. See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for ca
 | Timeout | context and request timeout | per-phase timeout, not overall |
 
 Do not advertise cross-language benchmark equivalence until these gaps are addressed and tested. Do not silently change API behavior or release packages from pull requests.
+
+### .NET runtime compatibility
+
+One C# implementation targets .NET 6, 7, 8, 9, 10 and 11; each gets a Linux conformance job using the matching runtime. .NET 6–9 are explicitly legacy/EOL; .NET 10/11 are supported runtime targets. This is not a stable-port promotion. No Windows/macOS binaries or releases yet.
