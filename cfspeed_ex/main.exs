@@ -108,7 +108,7 @@ defmodule CFSpeed do
     b=Enum.sum(Enum.map(res,&elem(&1,0)))
     f=Enum.sum(Enum.map(res,&elem(&1,1)))
     if b<=0, do: raise("Zero bytes")
-    {b,b*8/elapsed/1e6,l,f}
+    {b,b*8/elapsed/1.0e6,l,f}
   end
   defp trace(o) do
     case attempt(fn -> request(o,"/cdn-cgi/trace",:trace,o.timeout) end) do
