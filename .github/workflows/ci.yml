@@ -276,3 +276,85 @@ jobs:
       - run: luac5.4 -p cfspeed_lua/main.lua
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- lua5.4 cfspeed_lua/main.lua
+  v:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned V compiler
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/vlang/v/releases/download/weekly.2026.50/v_linux.zip -o "$RUNNER_TEMP/v.zip"
+          echo "4d0a715a2aaf048249138f030771e550102efe4525cb259ef71e5e2c3b7cad29  $RUNNER_TEMP/v.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP/v-tool"
+          compiler="$(find "$RUNNER_TEMP/v-tool" -type f -name v -print -quit)"
+          test -n "$compiler"
+          chmod +x "$compiler"
+          dirname "$compiler" >> "$GITHUB_PATH"
+      - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-v-linux
+          path: dist/cfspeed-v
+  odin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned Odin compiler
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/odin-lang/Odin/releases/download/dev-2026-12/odin-linux-amd64-dev-2026-12.tar.gz -o "$RUNNER_TEMP/odin.tar.gz"
+          echo "ba6a84b22abf05827792352b859a573ddca5c25c7fd1743ca9194609b11fec01  $RUNNER_TEMP/odin.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/odin-tool"
+          tar -xzf "$RUNNER_TEMP/odin.tar.gz" -C "$RUNNER_TEMP/odin-tool"
+          compiler="$(find "$RUNNER_TEMP/odin-tool" -type f -name odin -print -quit)"
+          test -n "$compiler"
+          chmod +x "$compiler"
+          dirname "$compiler" >> "$GITHUB_PATH"
+      - run: odin version && mkdir -p dist && odin build cfspeed_odin -o:speed -out:dist/cfspeed-odin
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-odin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-odin-linux
+          path: dist/cfspeed-odin
+  pascal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl curl
+      - run: mkdir -p dist && fpc -O2 -FE./dist -ocfspeed-pascal cfspeed_pas/main.pas
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-pascal
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-pascal-linux
+          path: dist/cfspeed-pascal
+  ocaml:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ocaml ocaml-findlib libyojson-ocaml-dev libmtime-ocaml-dev curl
+      - run: mkdir -p dist && ocamlfind ocamlopt -thread -linkpkg -package unix,threads,yojson,mtime.clock.os cfspeed_ml/main.ml -o dist/cfspeed-ocaml
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-ocaml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-ocaml-linux
+          path: dist/cfspeed-ocaml
+  haskell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ghc libghc-aeson-dev curl
+      - run: mkdir -p dist && ghc -threaded -O2 -package aeson cfspeed_hs/Main.hs -o dist/cfspeed-haskell
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-haskell
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-haskell-linux
+          path: dist/cfspeed-haskell

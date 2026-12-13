@@ -7,12 +7,12 @@ cfspeed is a multi-language SDK and CLI for Cloudflare connection diagnostics. G
 - [x] Experimental Rust SDK/CLI (blocking reqwest, phase timeouts; cancellation pending).
 - [ ] TypeScript typings and full proxy/transport parity for Node.js.
 - [x] Experimental Bash/curl and C# implementations.
-- [x] Twenty-language CI matrix and build artifacts; shared loopback CLI smoke tests for new ports.
+- [x] Twenty-five-language CI matrix and build artifacts; shared loopback CLI smoke tests for new ports.
 - [x] Experimental C++, Zig, PHP, Java and PowerShell ports; add shared loopback checks.
 - [x] Experimental Kotlin, Swift, Dart and Ruby ports; shared loopback checks.
 - [x] Experimental C, Nim, D, Crystal and Lua CLI source implementations and CI jobs.
 - [x] Reserve placeholder directories for all ten remaining planned languages.
-- [ ] Implement V, Odin, Free Pascal, OCaml and Haskell (batch 2).
+- [x] Add experimental V, Odin, Free Pascal, OCaml and Haskell source and CI (batch 2); verification pending.
 - [ ] Implement Elixir, Erlang, Julia, Perl and R (batch 3).
 - [ ] Add verified cross-platform binary builds and release automation.
 - [ ] Extend conformance coverage, verify proxy paths and cross-platform behavior.
@@ -41,23 +41,23 @@ This is the canonical language tracker. Source availability is separate from CI 
 | Swift | [`cfspeed_swift/`](cfspeed_swift/README.md) | Experimental — source available |
 | Dart | [`cfspeed_dart/`](cfspeed_dart/README.md) | Experimental — source available |
 | Ruby | [`cfspeed_rb/`](cfspeed_rb/README.md) | Experimental — source available |
-| C | [`cfspeed_c/`](cfspeed_c/README.md) | Experimental — source available; initial CI fixes pending verification |
-| Nim | [`cfspeed_nim/`](cfspeed_nim/README.md) | Experimental — source available; initial CI fixes pending verification |
-| D | [`cfspeed_d/`](cfspeed_d/README.md) | Experimental — source available; initial CI fixes pending verification |
-| Crystal | [`cfspeed_cr/`](cfspeed_cr/README.md) | Experimental — source available; initial CI fixes pending verification |
-| Lua | [`cfspeed_lua/`](cfspeed_lua/README.md) | Experimental — source available; initial CI fixes pending verification |
-| V | [`cfspeed_v/`](cfspeed_v/README.md) | Planned — placeholder only |
-| Odin | [`cfspeed_odin/`](cfspeed_odin/README.md) | Planned — placeholder only |
-| Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | Planned — placeholder only |
-| OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | Planned — placeholder only |
-| Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | Planned — placeholder only |
+| C | [`cfspeed_c/`](cfspeed_c/README.md) | Experimental — passed PR #5 CI audit |
+| Nim | [`cfspeed_nim/`](cfspeed_nim/README.md) | Experimental — passed PR #5 CI audit |
+| D | [`cfspeed_d/`](cfspeed_d/README.md) | Experimental — passed PR #5 CI audit |
+| Crystal | [`cfspeed_cr/`](cfspeed_cr/README.md) | Experimental — passed PR #5 CI audit |
+| Lua | [`cfspeed_lua/`](cfspeed_lua/README.md) | Experimental — passed PR #5 CI audit |
+| V | [`cfspeed_v/`](cfspeed_v/README.md) | Experimental — source available; CI pending |
+| Odin | [`cfspeed_odin/`](cfspeed_odin/README.md) | Experimental — source available; CI pending |
+| Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | Experimental — source available; CI pending |
+| OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | Experimental — source available; CI pending |
+| Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | Experimental — source available; CI pending |
 | Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Planned — placeholder only |
 | Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Planned — placeholder only |
 | Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Planned — placeholder only |
 | Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | Planned — placeholder only |
 | R | [`cfspeed_r/`](cfspeed_r/README.md) | Planned — placeholder only |
 
-Target: 30 languages. Current source implementations: 20. Placeholders: 10. Cross-platform builds and binary releases are separate milestones, not additional languages.
+Target: 30 languages. Current source implementations: 25. Placeholders: 5. Cross-platform builds and binary releases are separate milestones, not additional languages.
 
 ## Existing gaps found by source inspection
 

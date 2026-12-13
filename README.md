@@ -3,7 +3,7 @@
 [![Multi-language CI](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml/badge.svg)](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A Cloudflare-based network speed test with **20 independent language implementations, with 10 more planned**. Choose a CLI or library that fits your environment; you do not need to install every language.
+A Cloudflare-based network speed test with **25 independent language implementations, with 5 more planned**. Choose a CLI or library that fits your environment; you do not need to install every language.
 
 Measure download and upload throughput, idle latency, jitter, latency under load, and Cloudflare edge information using `speed.cloudflare.com`. Results can be printed for humans or returned as JSON for automation.
 
@@ -42,6 +42,11 @@ Pick **one** of the commands below. Install its required runtime/compiler first.
 | [D](cfspeed_d/README.md) | LDC, curl | [Build instructions](#compiled-ports) |
 | [Crystal](cfspeed_cr/README.md) | Crystal 1.x, curl | [Build instructions](#compiled-ports) |
 | [Lua](cfspeed_lua/README.md) | Lua 5.4, luv, lua-cjson, curl | `lua5.4 cfspeed_lua/main.lua --duration 5 --json` |
+| [V](cfspeed_v/README.md) | V compiler, curl 8.3+ | [Build instructions](#compiled-ports) |
+| [Odin](cfspeed_odin/README.md) | Odin compiler, curl 8.3+ | [Build instructions](#compiled-ports) |
+| [Free Pascal](cfspeed_pas/README.md) | FPC 3.2+, FCL, curl 8.3+ | [Build instructions](#compiled-ports) |
+| [OCaml](cfspeed_ml/README.md) | OCaml, findlib, yojson, mtime, curl | [Build instructions](#compiled-ports) |
+| [Haskell](cfspeed_hs/README.md) | GHC, aeson, curl | [Build instructions](#compiled-ports) |
 
 For Python, use a virtual environment if your OS restricts system-wide pip installs. For example: `python -m venv .venv`, then `source .venv/bin/activate`.
 
@@ -88,6 +93,26 @@ ldc2 -O -release cfspeed_d/main.d -of=dist/cfspeed-d
 # Crystal
 crystal build --release cfspeed_cr/main.cr -o dist/cfspeed-cr
 ./dist/cfspeed-cr --duration 5 --json
+
+# V
+v -prod -o dist/cfspeed-v cfspeed_v/main.v
+./dist/cfspeed-v --duration 5 --json
+
+# Odin
+odin build cfspeed_odin -o:speed -out:dist/cfspeed-odin
+./dist/cfspeed-odin --duration 5 --json
+
+# Free Pascal
+fpc -O2 -FE./dist -ocfspeed-pascal cfspeed_pas/main.pas
+./dist/cfspeed-pascal --duration 5 --json
+
+# OCaml
+ocamlfind ocamlopt -thread -linkpkg -package unix,threads,yojson,mtime.clock.os cfspeed_ml/main.ml -o dist/cfspeed-ocaml
+./dist/cfspeed-ocaml --duration 5 --json
+
+# Haskell
+ghc -threaded -O2 -package aeson cfspeed_hs/Main.hs -o dist/cfspeed-haskell
+./dist/cfspeed-haskell --duration 5 --json
 
 # Dart (optional standalone executable)
 dart compile exe cfspeed_dart/main.dart -o dist/cfspeed-dart
@@ -180,13 +205,13 @@ Do not assume that supplying a proxy URL guarantees traffic traverses it. The fo
 | Rust, Bash, C, C++, Zig, PHP | HTTP(S)/SOCKS5 via their HTTP libraries or curl |
 | C#, PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
 | Java, Kotlin, Dart, Ruby | Unauthenticated HTTP proxy configuration |
-| Node.js, Swift, Nim, D, Crystal, Lua | Explicit proxy options unsupported/rejected |
+| Node.js, Swift, Nim, D, Crystal, Lua, V, Odin, Free Pascal, OCaml, Haskell | Explicit proxy options unsupported/rejected |
 
 TLS verification is enabled by default. Do not disable it unless intentionally testing a trusted local endpoint. Some ports do not offer TLS bypass. Check the relevant guide and [known issues](PROJECT.md) before using proxies, especially where direct traffic would be unacceptable. Do not include credentials in shared command lines or logs.
 
 ## Testing and builds
 
-[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 22 jobs across 20 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
+[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 27 jobs across 25 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
 
 - Tests for original Go/Python ports and Node.js/Rust unit tests.
 - Shared loopback fixture for experimental CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
@@ -214,7 +239,7 @@ Other experimental CLI test commands are in [ci.yml](.github/workflows/ci.yml). 
 
 **Can I use this behind NAT or CGNAT?** Generally yes; outbound HTTP(S) is sufficient, subject to network policy.
 
-**Which implementation should I use?** Choose the runtime you already have. Go and Python are the original ports, while the other eighteen remain experimental. No cross-language performance winner has been established.
+**Which implementation should I use?** Choose the runtime you already have. Go and Python are the original ports, while the other twenty-three remain experimental. No cross-language performance winner has been established.
 
 **Does it collect my IP address?** Requests go to the configured speed-test endpoint, whose operator can see your source IP. The project does not claim anonymity.
 
@@ -224,11 +249,6 @@ The following directories are reserved for future ports. They contain documentat
 
 | Language | Directory | Status | Target batch |
 |---|---|---|---|
-| V | [`cfspeed_v/`](cfspeed_v/README.md) | Planned — placeholder only | 2 |
-| Odin | [`cfspeed_odin/`](cfspeed_odin/README.md) | Planned — placeholder only | 2 |
-| Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | Planned — placeholder only | 2 |
-| OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | Planned — placeholder only | 2 |
-| Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | Planned — placeholder only | 2 |
 | Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Planned — placeholder only | 3 |
 | Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Planned — placeholder only | 3 |
 | Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Planned — placeholder only | 3 |

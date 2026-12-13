@@ -1,0 +1,258 @@
+module main
+
+import os
+import time
+import json
+import strconv
+import math
+
+struct Options {
+mut:
+ parallel int = 4
+ samples int = 20
+ down int = 10485760
+ up int = 10485760
+ duration f64 = 10
+ timeout f64 = 30
+ base string = 'https://speed.cloudflare.com'
+ output_json bool
+ workdir string
+}
+struct Job {
+mut:
+ p &os.Process
+ stats string
+ body string
+ mode string
+ deadline f64
+}
+struct Reply {
+ bytes i64
+ lat f64
+ trace string
+}
+struct Phase {
+mut:
+ bytes i64
+ mbps f64
+ loaded f64
+ failed int
+}
+struct Result {
+ download_mbps f64
+ upload_mbps f64
+ latency_ms f64
+ jitter_ms f64
+ loaded_latency_ms f64
+ upload_loaded_latency_ms f64
+ colo string
+ server string
+ timestamp string
+ download_bytes i64
+ upload_bytes i64
+ parallel_streams int
+ failed_streams int
+}
+fn now() f64 { return f64(time.sys_mono_now()) / 1e9 }
+fn median(v []f64) f64 {
+ if v.len == 0 { return 0 }
+ mut s := v.clone()
+ s.sort()
+ return (s[(s.len-1)/2]+s[s.len/2])/2
+}
+fn size_arg(raw string) !int {
+ s := raw.trim_space()
+ mut i := 0
+ for i<s.len && s[i]>=u8(48) && s[i]<=u8(57) { i++ }
+ n := strconv.parse_int(s[..i],10,64)!
+ unit := s[i..].trim_space().to_upper()
+ f := match unit {
+ 'B' { i64(1) }
+ 'KB' { i64(1000) }
+ 'MB' { i64(1000000) }
+ 'GB' { i64(1000000000) }
+ 'KIB' { i64(1024) }
+ 'MIB' { i64(1048576) }
+ 'GIB' { i64(1073741824) }
+ else { return error('Invalid size') }
+ }
+ if n<=0 || n>2147483647/f { return error('Invalid size') }
+ return int(n*f)
+}
+fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job {
+ if t<=0 { return error('Deadline') }
+ prefix := o.workdir+'/r'+id.str()
+ stats := prefix+'.stats'
+ body := prefix+'.body'
+ mut args := ['-q','--silent','--fail','--proto','=http,https','--noproxy','*','--proxy','','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total}']
+ if mode=='trace' { args << ['--max-filesize','65536','--output',body] }
+ else {
+  args << ['--output','/dev/null']
+  if mode=='head' { args << '--head' }
+  if mode=='up' { args << ['--header','Content-Type: application/octet-stream','--data-binary','@'+payload] }
+ }
+ args << o.base+path
+ mut p := os.new_process('/usr/bin/curl')
+ p.set_args(args)
+ p.run()
+ return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25}
+}
+fn (mut j Job) dispose() {
+ if j.p.is_alive() { j.p.signal_kill(); j.p.wait() }
+ j.p.close()
+ os.rm(j.stats) or {}
+ os.rm(j.body) or {}
+}
+fn (mut j Job) poll() int {
+ if !j.p.is_alive() { j.p.wait();return j.p.code }
+ if now()>=j.deadline { j.p.signal_kill();j.p.wait();return 124 }
+ return -1
+}
+fn (j Job) collect(code int) !Reply {
+ if code!=0 { return error('HTTP failure') }
+ s := os.read_file(j.stats)!.trim_space().split(' ')
+ if s.len!=4 { return error('HTTP failure') }
+ c := strconv.atoi(s[0])!
+ if c<200 || c>=300 { return error('HTTP failure') }
+ b := strconv.parse_int(s[if j.mode=='up' {2} else {1}],10,64)!
+ l := strconv.atof64(s[3])!*1000
+ tr := if j.mode=='trace' { os.read_file(j.body)! } else { '' }
+ return Reply{bytes:b,lat:l,trace:tr}
+}
+fn request(o Options,path string,mode string,t f64,id int) !Reply {
+ mut j:=start_job(o,path,mode,t,'',id)!
+ defer { j.dispose() }
+ for {
+  c:=j.poll()
+  if c!=-1 { return j.collect(c) }
+  time.sleep(time.millisecond)
+ }
+ return error('Deadline')
+}
+fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
+ mut slots := []Job{cap:o.parallel+1}
+ mut running := []bool{len:o.parallel+1}
+ mut stopped := []bool{len:o.parallel}
+ // Allocate inert slots; only live slots are accessed or disposed.
+ for _ in 0..(o.parallel+1) { slots << Job{p:os.new_process('/usr/bin/curl')} }
+ defer {
+  for i in 0..slots.len { if running[i] { slots[i].dispose() } }
+ }
+ start:=now()
+ deadline:=start+o.duration
+ mut next_probe:=start+0.5
+ mut values:=[]f64{}
+ mut result:=Phase{}
+ for {
+  mut active:=0
+  for i in 0..o.parallel {
+   if running[i] {
+    code:=slots[i].poll()
+    if code!=-1 {
+     reply:=slots[i].collect(code) or {
+      slots[i].dispose()
+      running[i]=false
+      stopped[i]=true
+      if deadline-now()>0.002 { result.failed++ }
+      continue
+     }
+     result.bytes+=reply.bytes
+     slots[i].dispose()
+     running[i]=false
+    }
+   }
+   if !running[i] && !stopped[i] && deadline-now()>0.002 {
+    sequence[0] = sequence[0]+1
+    id:=sequence[0]
+    nonce:=o.workdir.all_after_last('/')+'-'+id.str()
+    path:=if upload {'/__up?nocache='+nonce} else {'/__down?bytes='+o.down.str()+'&nocache='+nonce}
+    slots[i]=start_job(o,path,if upload {'up'} else {'down'},math.min(o.timeout,deadline-now()),payload,id) or {
+     stopped[i]=true
+     if deadline-now()>0.002 { result.failed++ }
+     continue
+    }
+    running[i]=true
+   }
+   if running[i] { active++ }
+  }
+  if active==0 { break }
+  pi:=o.parallel
+  if running[pi] {
+   c:=slots[pi].poll()
+   if c!=-1 {
+    if r:=slots[pi].collect(c) { values<<r.lat }
+    slots[pi].dispose()
+    running[pi]=false
+   }
+  }
+  if !running[pi] && now()>=next_probe && deadline-now()>0.002 {
+   next_probe=now()+0.5
+   sequence[0] = sequence[0]+1
+   if j:=start_job(o,'/__down?bytes=0','head',math.min(o.timeout,deadline-now()),'',sequence[0]) {
+    slots[pi]=j
+    running[pi]=true
+   }
+  }
+  time.sleep(time.millisecond)
+ }
+ if result.bytes<=0 { return error('Zero bytes') }
+ result.mbps=f64(result.bytes)*8/(now()-start)/1e6
+ result.loaded=median(values)
+ return result
+}
+fn run() ! {
+ mut o:=Options{}
+ mut i:=1
+ for i<os.args.len {
+  k:=os.args[i];i++
+  if k=='--help' || k=='-h' { println('cfspeed-v --parallel N --duration SEC --base-url URL --json');return }
+  if k=='--json' || k=='-j' { o.output_json=true;continue }
+  if i>=os.args.len { return error('Missing option') }
+  v:=os.args[i];i++
+  match k {
+   '--parallel','-p' { o.parallel=int(math.max(1,math.min(64,strconv.atoi(v)!))) }
+   '--duration','-d' { o.duration=strconv.atof64(v)! }
+   '--http-timeout' { o.timeout=strconv.atof64(v)! }
+   '--latency-samples' { o.samples=strconv.atoi(v)! }
+   '--download-size' { o.down=size_arg(v)! }
+   '--upload-size' { o.up=size_arg(v)! }
+   '--base-url' { o.base=v }
+   else { return error('Unsupported option') }
+  }
+ }
+ if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
+ if !(o.base.starts_with('http://') || o.base.starts_with('https://')) || o.base.contains_any('@?# \r\n\t') { return error('Invalid URL') }
+ o.base=o.base.trim_right('/')
+ tmp:=os.execute('mktemp -d /tmp/cfspeed-v-XXXXXXXX')
+ if tmp.exit_code!=0 { return error('Temporary directory failure') }
+ o.workdir=tmp.output.trim_space()
+ defer { os.rmdir_all(o.workdir) or {} }
+ payload:=o.workdir+'/upload'
+ if os.system_args(['dd','if=/dev/urandom','of='+payload,'bs=64K','count='+o.up.str(),'iflag=count_bytes,fullblock','status=none'])!=0 { return error('Random failure') }
+ stamp:=time.utc().format_rfc3339()
+ mut colo:=''
+ mut server:='unknown'
+ mut seq:=[1]
+ if r:=request(o,'/cdn-cgi/trace','trace',o.timeout,seq[0]) {
+  for l in r.trace.split_into_lines() {
+   if l.starts_with('colo=') { colo=l[5..].trim_space() }
+   if l.starts_with('loc=') { server=l[4..].trim_space() }
+  }
+ }
+ mut idle:=[]f64{}
+ for _ in 0..o.samples {
+  seq[0]++
+  if r:=request(o,'/__down?bytes=0','head',o.timeout,seq) { idle<<r.lat }
+ }
+ if idle.len==0 { return error('No probes') }
+ m:=median(idle)
+ j:=median(idle.map(math.abs(it-m)))
+ d:=phase(o,false,payload,mut seq)!
+ u:=phase(o,true,payload,mut seq)!
+ r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed}
+ if o.output_json { println(json.encode(r)) }
+ else { println('Download: '+d.mbps.str()+' Mbps\nUpload: '+u.mbps.str()+' Mbps\nLatency: '+m.str()+' ms') }
+}
+fn main() {
+ run() or { eprintln('Speed test failed (check options and connectivity; explicit proxy is unsupported)');exit(1) }
+}

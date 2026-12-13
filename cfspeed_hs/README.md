@@ -1,9 +1,8 @@
-# Haskell — planned port
+# Haskell (experimental CLI)
 
-**Status: Placeholder only — not implemented.**
+Linux, GHC, aeson, curl and GNU timeout. Independent concurrent Haskell workers; curl subprocess transport. Direct HTTP(S) only. Explicit proxies and TLS bypass rejected. No caller cancellation yet; process overhead included.
 
-Reserved for an independent Haskell implementation of cfspeed (planned expansion batch 2 of the 30-language roadmap).
-
-No executable, SDK, package or CI job exists for this port yet. Runtime requirements, dependencies, transports and supported platforms will be documented when the implementation is added.
-
-Before implementation, read the [measurement contract](../specs/algorithm.md), [JSON schema](../specs/result.schema.json), [project roadmap](../PROJECT.md#language-inventory) and [contributor guide](../AI.md). Add an independent measurement engine, CLI, accurate usage documentation and strict loopback conformance coverage before marking this port experimental. Do not wrap another cfspeed implementation or claim unsupported features.
+```sh
+ghc -threaded -O2 -package aeson cfspeed_hs/Main.hs -o cfspeed-haskell
+./cfspeed-haskell --duration 5 --json
+```
