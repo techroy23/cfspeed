@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.22.x'
           cache: false
@@ -20,7 +20,7 @@ jobs:
         working-directory: cfspeed_go
       - run: mkdir -p ../dist && go build -o ../dist/cfspeed-go ./cmd/cfspeed
         working-directory: cfspeed_go
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-go-linux
           path: dist/cfspeed-go
@@ -31,14 +31,14 @@ jobs:
       matrix:
         python: ['3.10', '3.12']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ./cfspeed_py pytest build
       - run: python -m pytest cfspeed_py/tests -q
       - run: python -m build cfspeed_py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-python-${{ matrix.python }}
           path: cfspeed_py/dist/
@@ -49,8 +49,8 @@ jobs:
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
@@ -61,13 +61,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup update stable && rustup default stable
       - run: cargo test --manifest-path cfspeed_rs/Cargo.toml
       - run: cargo build --release --manifest-path cfspeed_rs/Cargo.toml
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- cfspeed_rs/target/release/cfspeed-rs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-rust-linux
           path: cfspeed_rs/target/release/cfspeed-rs
@@ -75,14 +75,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
       - run: dotnet publish cfspeed_cs -c Release -o dist/dotnet
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- dotnet dist/dotnet/cfspeed.dll
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-dotnet
           path: dist/dotnet/
@@ -90,8 +90,68 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y jq curl
       - run: bash -n cfspeed_sh/cfspeed.sh
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- bash cfspeed_sh/cfspeed.sh
+  cpp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev nlohmann-json3-dev
+      - run: mkdir -p dist && g++ -std=c++20 -O2 -pthread cfspeed_cpp/main.cpp -lcurl -o dist/cfspeed-cpp
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-cpp
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-cpp-linux
+          path: dist/cfspeed-cpp
+  zig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: '0.14.1'
+      - run: mkdir -p dist && zig build-exe cfspeed_zig/main.zig -O ReleaseFast -femit-bin=dist/cfspeed-zig
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-zig
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-zig-linux
+          path: dist/cfspeed-zig
+  php:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y php-cli php-curl
+      - run: php -l cfspeed_php/cfspeed.php
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- php cfspeed_php/cfspeed.php
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: mkdir -p dist/java && javac -d dist/java cfspeed_java/Main.java && jar --create --file dist/cfspeed-java.jar --main-class Main -C dist/java .
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- java -jar dist/cfspeed-java.jar
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-java
+          path: dist/cfspeed-java.jar
+  powershell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- pwsh -NoProfile -File cfspeed_ps/cfspeed.ps1
