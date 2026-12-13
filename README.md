@@ -1,6 +1,6 @@
 # cfspeed
 
-> Cloudflare speed test — 11 independent language implementations.
+> Cloudflare speed test — 15 independent language implementations.
 >
 > `go get github.com/techroy23/cfspeed/cfspeed_go` . `pip install cfspeed`
 
@@ -10,7 +10,7 @@
 
 **cfspeed** measures your connection to the nearest Cloudflare edge using speed.cloudflare.com. It runs parallel HTTP streams for download and upload, measures idle and loaded latency, and outputs CLI results or JSON.
 
-The repo has two established independent implementations and nine experimental ports:
+The repo has two established independent implementations and thirteen experimental ports:
 
 | Language | Directory | Module / Package | Install |
 |----------|-----------|-----------------|---------|
@@ -25,6 +25,10 @@ The repo has two established independent implementations and nine experimental p
 | **PHP (experimental)** | [`cfspeed_php/`](./cfspeed_php) | PHP 8.1+ | `php cfspeed_php/cfspeed.php --json` |
 | **Java (experimental)** | [`cfspeed_java/`](./cfspeed_java) | JDK 21 | See port README |
 | **PowerShell (experimental)** | [`cfspeed_ps/`](./cfspeed_ps) | PowerShell 7.4+ | `pwsh -File cfspeed_ps/cfspeed.ps1 --json` |
+| **Kotlin (experimental)** | [`cfspeed_kt/`](./cfspeed_kt) | JDK 21 + Kotlin | See port README |
+| **Swift (experimental)** | [`cfspeed_swift/`](./cfspeed_swift) | Swift 6 compiler | See port README |
+| **Dart (experimental)** | [`cfspeed_dart/`](./cfspeed_dart) | Dart 3.x | `dart run cfspeed_dart/main.dart --json` |
+| **Ruby (experimental)** | [`cfspeed_rb/`](./cfspeed_rb) | Ruby 3.2+ | `ruby cfspeed_rb/cfspeed.rb --json` |
 
 CI runs language-specific tests and shared loopback CLI checks; successful builds produce downloadable Actions artifacts, not registry releases.
 
