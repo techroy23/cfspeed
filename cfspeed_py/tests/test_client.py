@@ -52,7 +52,7 @@ class MockHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self) -> None:
-        if self.path == "/__up":
+        if self.path.split("?", 1)[0] == "/__up":
             length = int(self.headers.get("Content-Length", "0"))
             if length > 0:
                 self.rfile.read(length)
@@ -344,3 +344,29 @@ def test_security_proxy_no_proxy_bypass(monkeypatch):
 def test_security_invalid_options(options):
     with pytest.raises(CfspeedError):
         Client(**options).run()
+
+
+def test_security_explicit_proxy_routes_with_no_proxy(monkeypatch):
+    observed = []
+    class ProxyHandler(BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            observed.append((self.path, self.headers.get("Proxy-Authorization")))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        def log_message(self, *_):
+            pass
+    server = HTTPServer(("127.0.0.1", 0), ProxyHandler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setenv("NO_PROXY", "*")
+    monkeypatch.setenv("no_proxy", "*")
+    try:
+        client = Client(base_url="http://127.0.0.1:1", latency_sample_count=1,
+            http_timeout_secs=1, proxy_url=f"http://user:password@127.0.0.1:{server.server_port}")
+        client.run_latency()
+        assert observed == [("http://127.0.0.1:1/__down?bytes=0", "Basic dXNlcjpwYXNzd29yZA==")]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()

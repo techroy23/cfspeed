@@ -1039,3 +1039,14 @@ func TestSecurityMADAndSizeOverflow(t *testing.T) {
  if got:=mad([]float64{1,2,100});got!=1 { t.Errorf("MAD = %v",got) }
  if _,err:=ParseSize("9223372036854775807GB");err==nil { t.Error("size overflow accepted") }
 }
+
+func TestSecurityExplicitProxyRouting(t *testing.T) {
+ t.Setenv("NO_PROXY", "*")
+ proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+  if r.URL.Host != "127.0.0.1:1" || r.Method != http.MethodHead { t.Errorf("unexpected proxy request: %s %s",r.Method,r.URL) }
+  w.WriteHeader(200)
+ }))
+ defer proxy.Close()
+ c := New(WithBaseURL("http://127.0.0.1:1"),WithProxy(proxy.URL),WithLatencySamples(1),WithHTTPTimeout(time.Second))
+ if _,_,err := c.RunLatency(context.Background());err != nil { t.Fatalf("explicit proxy was not used: %v",err) }
+}

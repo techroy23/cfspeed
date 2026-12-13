@@ -298,3 +298,5 @@ A: cfspeed uses Cloudflare's own speed test infrastructure (same one at speed.cl
 ## License
 
 MIT (c) 2026 techroy23
+
+Security hardening candidate: upload payload limit 256 MiB, download request limit 2,147,483,647 bytes, durations/timeouts at most 24 hours, latency probes 1–10,000. Invalid settings fail before traffic. Python socket inactivity timeouts do not guarantee a strict wall-clock deadline for every possible network failure.

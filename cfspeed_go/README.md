@@ -92,3 +92,5 @@ go build -o /dev/null ./cmd/cfspeed/
 ```
 
 Module path: `github.com/techroy23/cfspeed/cfspeed_go`.
+
+Security hardening candidate: upload payload limit 256 MiB, download request limit 2,147,483,647 bytes, durations and request timeouts at most 24 hours, latency probes 1–10,000. Invalid settings fail before traffic; redirects are rejected. No automatic discovery fallback. Jitter uses median absolute deviation. Go 1.22 remains the module language floor, not a supported security toolchain.

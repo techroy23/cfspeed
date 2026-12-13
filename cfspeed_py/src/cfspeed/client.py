@@ -10,6 +10,7 @@ import concurrent.futures
 import contextlib
 import dataclasses
 import io
+import http.client
 import json
 import logging
 import math
@@ -372,11 +373,14 @@ def _request(
                     raise CfspeedError("response exceeds limit")
                 if collect:
                     chunks.append(chunk)
+            expected = resp.headers.get('Content-Length')
+            if method != 'HEAD' and expected is not None and not resp.headers.get('Transfer-Encoding') and count != int(expected):
+                raise CfspeedError('incomplete HTTP response')
             return resp.status, b"".join(chunks) if collect else count, dict(resp.headers)
     except urllib.error.HTTPError as exc:
         exc.close()
         raise CfspeedError("HTTP status %d" % exc.code) from None
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         raise CfspeedError("HTTP request failed") from None
 
 
@@ -437,6 +441,7 @@ class Client:
         o = self._opts
         try:
             u = urllib.parse.urlsplit(o.base_url)
+            _ = u.port
             valid = (u.scheme in ("http", "https") and u.hostname and u.username is None
                      and not u.query and not u.fragment and not any(c.isspace() for c in o.base_url))
             if not valid:
