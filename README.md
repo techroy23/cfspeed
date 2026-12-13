@@ -1,6 +1,6 @@
 # cfspeed
 
-> Cloudflare speed test - Go, Python, and experimental Node.js in one repo.
+> Cloudflare speed test — Go, Python, Node.js, Rust, C# and Bash.
 >
 > `go get github.com/techroy23/cfspeed/cfspeed_go` . `pip install cfspeed`
 
@@ -10,13 +10,18 @@
 
 **cfspeed** measures your connection to the nearest Cloudflare edge using speed.cloudflare.com. It runs parallel HTTP streams for download and upload, measures idle and loaded latency, and outputs CLI results or JSON.
 
-The repo has two established independent implementations and an experimental Node.js port:
+The repo has two established independent implementations and four experimental ports:
 
 | Language | Directory | Module / Package | Install |
 |----------|-----------|-----------------|---------|
 | **Go** | [`cfspeed_go/`](./cfspeed_go) | `github.com/techroy23/cfspeed/cfspeed_go` | `go get` |
 | **Python** | [`cfspeed_py/`](./cfspeed_py) | `cfspeed` | `pip install` |
 | **Node.js (experimental)** | [`cfspeed_js/`](./cfspeed_js) | Local ES module | `node cfspeed_js/cli.js` |
+| **Rust (experimental)** | [`cfspeed_rs/`](./cfspeed_rs) | Cargo | `cargo run --manifest-path cfspeed_rs/Cargo.toml -- --json` |
+| **C# (experimental)** | [`cfspeed_cs/`](./cfspeed_cs) | .NET 8 | `dotnet run --project cfspeed_cs -- --json` |
+| **Bash (experimental)** | [`cfspeed_sh/`](./cfspeed_sh) | Linux shell | `bash cfspeed_sh/cfspeed.sh --json` |
+
+CI runs language-specific tests and shared loopback CLI checks; successful builds produce downloadable Actions artifacts, not registry releases.
 
 See the [measurement specification](specs/algorithm.md), [JSON schema](specs/result.schema.json), and [roadmap](PROJECT.md) for current compatibility gaps and planned ports.
 
