@@ -55,7 +55,7 @@ type Result struct {
 	UploadMbps float64 `json:"upload_mbps"`
 	// Idle latency (round-trip time) in milliseconds.
 	LatencyMs float64 `json:"latency_ms"`
-	// Jitter in milliseconds (mean absolute deviation of latency samples).
+	// Jitter in milliseconds (median absolute deviation of latency samples).
 	JitterMs float64 `json:"jitter_ms"`
 	// Loaded latency during download, in milliseconds (or 0 if not measured).
 	LoadedLatencyMs float64 `json:"loaded_latency_ms,omitempty"`
@@ -311,6 +311,7 @@ func (c *Client) doReq(ctx context.Context, method, url string, body io.Reader) 
 // It respects context cancellation for clean shutdown.
 func (c *Client) Run(ctx context.Context) (*Result, error) {
 	if err := c.validate(); err != nil { return nil, err }
+	if err := ctx.Err(); err != nil { return nil, err }
 	res := &Result{
 		Timestamp:       time.Now().UTC(),
 		ParallelStreams: c.opts.parallel,
@@ -387,6 +388,14 @@ func (c *Client) RunLatency(ctx context.Context) (latencyMs, jitterMs float64, e
 // which returns key=value pairs about the current edge connection.
 // ---------------------------------------------------------------------------
 
+func validTraceValue(s string) bool {
+	if len(s) == 0 || len(s) > 64 { return false }
+	for _, b := range []byte(s) {
+		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-' || b == '.') { return false }
+	}
+	return true
+}
+
 func (c *Client) discover(ctx context.Context, res *Result) error {
 	resp, err := c.doReq(ctx, http.MethodGet, c.opts.baseURL+"/cdn-cgi/trace", nil)
 	if err != nil { return err }
@@ -402,6 +411,7 @@ func (c *Client) discover(ctx context.Context, res *Result) error {
 		}
 		key := string(bytes.TrimSpace(parts[0]))
 		val := string(bytes.TrimSpace(parts[1]))
+		if !validTraceValue(val) { continue }
 		switch key {
 		case "colo":
 			res.Colo = val
@@ -448,6 +458,7 @@ func (c *Client) measureLatency(ctx context.Context) ([]float64, error) {
 		samples = append(samples, float64(time.Since(start).Microseconds())/1000.0)
 	}
 
+	if err := ctx.Err(); err != nil { return nil, err }
 	if len(samples) == 0 {
 		if lastErr != nil {
 			return nil, fmt.Errorf("all latency probes failed: %w", lastErr)
@@ -563,9 +574,10 @@ func (c *Client) downloadStream(ctx context.Context, deadline time.Time) (int64,
 		if err != nil {
 			return total, err
 		}
-		n, readErr := io.Copy(io.Discard, resp.Body)
+		n, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, c.opts.downloadBytes+1))
 		resp.Body.Close()
 		if readErr != nil { return total, readErr }
+		if n > c.opts.downloadBytes { return total, fmt.Errorf("download response exceeds requested size") }
 		total += n
 	}
 	return total, nil
@@ -679,9 +691,10 @@ func (c *Client) uploadStream(ctx context.Context, deadline time.Time, payload [
 		if err != nil {
 			return total, err
 		}
-		_, readErr := io.Copy(io.Discard, resp.Body)
+		n, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 65537))
 		resp.Body.Close()
 		if readErr != nil { return total, readErr }
+		if n > 65536 { return total, fmt.Errorf("upload response exceeds limit") }
 		total += int64(len(payload))
 	}
 	return total, nil

@@ -167,7 +167,8 @@ def check(command, resource_gates=False):
                 assert p.returncode==0 and not p.stderr.strip(),(mode,p.returncode,p.stdout,p.stderr)
                 result=json.loads(p.stdout)
                 jsonschema.validate(result,SCHEMA,format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER)
-                assert result.get("colo","")=="" and result.get("server","unknown")=="unknown",(mode,result)
+                # Both absent/empty and the historical Python "unknown" sentinel are safe.
+                assert result.get("colo","") in ("","unknown") and result.get("server","unknown")=="unknown",(mode,result)
                 assert all(result[k]>0 and result[k]%65536==0 for k in ("download_bytes","upload_bytes")),(mode,result)
             server.resource_mode=None
             print("Resource safety regression checks passed:",command)
