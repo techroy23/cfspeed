@@ -14,7 +14,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.x'
+          go-version: '1.27.5'
+          check-latest: true
           cache: false
       - run: go test -short -race -count=1 ./...
         working-directory: cfspeed_go
@@ -99,7 +100,11 @@ jobs:
           dotnet --list-runtimes
           dotnet --list-runtimes | grep -E '^Microsoft\.NETCore\.App ${{ matrix.major }}\.0\.'
       - run: dotnet publish cfspeed_cs -c Release -f net${{ matrix.major }}.0 -p:TargetFrameworks=net${{ matrix.major }}.0 -o dist/dotnet
-      - run: python -m pip install jsonschema
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: python -m pip install 'jsonschema>=4.18,<5'
+      - run: python -c "from jsonschema import Draft202012Validator; Draft202012Validator.check_schema({'type':'object'})"
       - run: python tests/conformance/cli_test.py -- dotnet dist/dotnet/cfspeed.dll
       - uses: actions/upload-artifact@v7
         with:

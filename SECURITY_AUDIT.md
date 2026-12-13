@@ -99,3 +99,9 @@ Rust audit follow-up: initial cargo-audit scanned 152 crate dependencies and emi
 ## .NET legacy compatibility exception
 
 The owner explicitly requests .NET 6–11 compatibility even for EOL versions. Retain .NET 6–9 as legacy compatibility targets with vendor-support warnings visible, not a resolution of S07 for those runtimes. Recommend supported .NET 10 LTS and .NET 11 STS. All six require conformance tests; security-maintained classification is limited to supported, patched runtimes after the release gate. HTTPS-to-proxy transport is unavailable on .NET 6/7 and rejected before network access. No release binary work in this change.
+
+## Go security scan follow-up (2026-12-14)
+
+The upgraded govulncheck successfully ran and reported four symbol-level standard-library findings against the runner's cached Go 1.27.4: GO-2026-7052, GO-2026-7051, GO-2026-7049 and GO-2026-7038. All report Go 1.27.5 as the fixed release. Official release history: https://go.dev/doc/devel/release#go1.27.5 (2026-12-08). Pin both application and security workflows to the verified patched Go 1.27.5 toolchain, enable check-latest, and keep scanner failures blocking. Future security patches require updating both pins. Do not reuse artifacts built with the vulnerable toolchain for release. No advisory is ignored; rerun and review the scan before promotion.
+
+.NET 6/7 compatibility follow-up: Ubuntu 22.04 used system jsonschema 3.2.0, which lacks Draft202012Validator. Install managed Python 3.14 and jsonschema >=4.18,<5 in every .NET job and assert validator availability before running the same conformance checks. No legacy runtime warning suppression.
