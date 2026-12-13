@@ -1013,3 +1013,29 @@ func TestStringShowsLoadedLatencyUpload(t *testing.T) {
 	}
 	t.Logf("String output:\n%s", output)
 }
+
+// Security regression tests: invalid proxy must fail before contacting the origin.
+func TestSecurityInvalidProxyFailsClosed(t *testing.T) {
+ srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("unexpected direct request") }))
+ defer srv.Close()
+ for _, p := range []string{"", "invalid", "ftp://127.0.0.1", "http://user:secret@%zz"} {
+  c := New(WithBaseURL(srv.URL), WithProxy(p), WithLatencySamples(1))
+  if _,err := c.Run(context.Background()); err == nil || strings.Contains(err.Error(),"secret") { t.Errorf("expected redacted proxy failure: %v",err) }
+  if _,_,err := c.RunLatency(context.Background()); err == nil { t.Error("latency accepted invalid proxy") }
+  if _,_,_,err := c.RunDownload(context.Background()); err == nil { t.Error("download accepted invalid proxy") }
+  if _,_,_,err := c.RunUpload(context.Background()); err == nil { t.Error("upload accepted invalid proxy") }
+ }
+}
+func TestSecurityRejectHTTPErrorAndRedirect(t *testing.T) {
+ srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { if r.URL.Path == "/redirect" { http.Redirect(w,r,"/unexpected",302);return }; if r.URL.Path == "/unexpected" { t.Error("redirect followed") }; w.WriteHeader(503);w.Write([]byte("not a successful transfer")) }))
+ defer srv.Close()
+ c := New(WithBaseURL(srv.URL), WithLatencySamples(1), WithMeasureDuration(100*time.Millisecond), WithParallelStreams(1), WithUploadPayload(1024))
+ if _,_,err := c.RunLatency(context.Background()); err == nil { t.Error("503 counted as latency") }
+ if _,_,_,err := c.RunDownload(context.Background()); err == nil { t.Error("503 counted as download") }
+ if _,_,_,err := c.RunUpload(context.Background()); err == nil { t.Error("503 counted as upload") }
+ if _,err := c.doReq(context.Background(),http.MethodGet,srv.URL+"/redirect",nil); err == nil { t.Error("redirect accepted") }
+}
+func TestSecurityMADAndSizeOverflow(t *testing.T) {
+ if got:=mad([]float64{1,2,100});got!=1 { t.Errorf("MAD = %v",got) }
+ if _,err:=ParseSize("9223372036854775807GB");err==nil { t.Error("size overflow accepted") }
+}

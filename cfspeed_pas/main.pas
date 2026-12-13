@@ -65,7 +65,7 @@ begin
   Result.Stats:=Prefix+'.stats';Result.Body:=Prefix+'.body';Result.Mode:=Mode;Result.Deadline:=ClockNow+T+0.25;
   P:=TProcess.Create(nil);Result.P:=P;P.Executable:='/bin/sh';
   Arg('-c');Arg('output=$1; shift; exec /usr/bin/curl "$@" > "$output"');Arg('cfspeed-curl');Arg(Result.Stats);
-  Arg('-q');Arg('--silent');Arg('--fail');Arg('--proto');Arg('=http,https');Arg('--noproxy');Arg('*');
+  Arg('-q');Arg('--globoff');Arg('--silent');Arg('--fail');Arg('--proto');Arg('=http,https');Arg('--noproxy');Arg('*');
   Arg('--max-time');Arg(FloatToStr(Max(T,0.001),FS));Arg('--header');Arg('Accept-Encoding: identity');
   Arg('--write-out');Arg('%{http_code} %{size_download} %{size_upload} %{time_total}');
   if Mode='trace' then begin Arg('--max-filesize');Arg('65536');Arg('--output');Arg(Result.Body);end

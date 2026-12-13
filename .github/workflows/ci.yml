@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.22.x'
+          go-version: '1.27.x'
           cache: false
       - run: go test -short -race -count=1 ./...
         working-directory: cfspeed_go
@@ -29,14 +29,15 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        python: ['3.10', '3.12']
+        python: ['3.11', '3.14']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install -e ./cfspeed_py pytest build
+      - run: python -m pip install -e ./cfspeed_py pytest build jsonschema
       - run: python -m pytest cfspeed_py/tests -q
+      - run: python tests/conformance/cli_test.py -- python -m cfspeed.cli
       - run: python -m build cfspeed_py
       - uses: actions/upload-artifact@v7
         with:
@@ -78,7 +79,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
       - run: dotnet publish cfspeed_cs -c Release -o dist/dotnet
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- dotnet dist/dotnet/cfspeed.dll

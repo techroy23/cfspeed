@@ -37,7 +37,7 @@ class SpeedClient
   end
   private def request(path : String,mode : String,limit : Float64,payload : String="") : String
     raise "Deadline" if limit<=0
-    args=["-q","--silent","--fail","--proto","=http,https","--noproxy","*","--proxy","","--max-time",sprintf("%.6f",Math.max(limit,0.001)),"--header","Accept-Encoding: identity"]
+    args=["-q","--globoff","--silent","--fail","--proto","=http,https","--noproxy","*","--proxy","","--max-time",sprintf("%.6f",Math.max(limit,0.001)),"--header","Accept-Encoding: identity"]
     if mode=="trace"
       args.concat(["--max-filesize","65536","--write-out","\n%{http_code}"])
     else

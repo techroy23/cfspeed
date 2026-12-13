@@ -314,3 +314,33 @@ class TestClient:
         colo, server = client._discover()
         assert colo == "unknown"
         assert server == "unknown"
+
+
+@pytest.mark.parametrize("proxy", ["", "invalid", "socks5://user:secret@127.0.0.1:1080", "https://127.0.0.1:3128", "http://user:secret@[broken"])
+def test_security_proxy_fails_before_request(proxy, monkeypatch):
+    import cfspeed.client as mod
+    def unexpected(*args, **kwargs):
+        pytest.fail("network access with invalid proxy")
+    monkeypatch.setattr(mod, "_request", unexpected)
+    client = Client(proxy_url=proxy)
+    assert client.proxy_error and "secret" not in client.proxy_error
+    for run in (client.run, client.run_latency, client.run_download, client.run_upload):
+        with pytest.raises(CfspeedError):
+            run()
+
+
+def test_security_proxy_no_proxy_bypass(monkeypatch):
+    import cfspeed.client as mod
+    import urllib.request
+    monkeypatch.setenv("no_proxy", "*")
+    req = urllib.request.Request("http://example.test/path")
+    handler = mod._build_proxy_handler("http://127.0.0.1:3128")
+    handler.proxy_open(req, "http://127.0.0.1:3128", "http")
+    assert req.host == "127.0.0.1:3128"
+    assert req.has_proxy()
+
+
+@pytest.mark.parametrize("options", [{"measure_duration_secs": float("nan")}, {"http_timeout_secs": 0}, {"upload_payload_bytes": 2**40}, {"base_url": "file:///etc/passwd"}])
+def test_security_invalid_options(options):
+    with pytest.raises(CfspeedError):
+        Client(**options).run()

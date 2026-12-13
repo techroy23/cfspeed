@@ -24,7 +24,7 @@ while (($#)); do
     --parallel|-p) parallel=$2;; --duration|-d) duration=$2;; --http-timeout) timeout=$2;; --latency-samples) samples=$2;;
     --download-size) down=$(size "$2") || die "Invalid download size";;
     --upload-size) up=$(size "$2") || die "Invalid upload size";;
-    --base-url) base=$2;; --proxy) proxy=$2;; *) die "Unknown option";;
+    --base-url) base=$2;; --proxy) [[ -n $2 ]] || die "Invalid proxy"; proxy=$2;; *) die "Unknown option";;
   esac
   shift 2
 done
@@ -36,7 +36,7 @@ done
 [[ $base =~ ^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$ ]] || die "Invalid base URL"
 base=${base%/}
 for cmd in curl jq awk sort date head mktemp; do command -v "$cmd" >/dev/null || die "Missing $cmd"; done
-curlargs=(-q --silent --fail --proto '=http,https' --user-agent cfspeed/1.0 --header 'Accept-Encoding: identity' --noproxy '' --proxy '')
+curlargs=(-q --globoff --silent --fail --proto '=http,https' --user-agent cfspeed/1.0 --header 'Accept-Encoding: identity' --noproxy '' --proxy '')
 if [[ -n $proxy ]]; then
   [[ $proxy =~ ^(https?|socks5h?)://[^/[:space:]]+$ ]] || die "Invalid proxy"
   curlargs+=(--proxy "$proxy")

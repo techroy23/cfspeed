@@ -22,11 +22,11 @@ Pick **one** of the commands below. Install its required runtime/compiler first.
 
 | Language | Requirements | Run a test from source |
 |---|---|---|
-| [Go](cfspeed_go/README.md) | Go 1.22+ | `(cd cfspeed_go && go run ./cmd/cfspeed --duration 5s --json)` |
-| [Python](cfspeed_py/README.md) | Python 3.10+ | `python -m pip install -e ./cfspeed_py`, then `cfspeed --duration 5 --json` |
-| [JavaScript](cfspeed_js/README.md) | Node.js 20.3+ | `node cfspeed_js/cli.js --duration 5 --json` |
+| [Go](cfspeed_go/README.md) | Go 1.26+ (supported toolchain) | `(cd cfspeed_go && go run ./cmd/cfspeed --duration 5s --json)` |
+| [Python](cfspeed_py/README.md) | Python 3.11+ | `python -m pip install -e ./cfspeed_py`, then `cfspeed --duration 5 --json` |
+| [JavaScript](cfspeed_js/README.md) | Node.js 22+ | `node cfspeed_js/cli.js --duration 5 --json` |
 | [Rust](cfspeed_rs/README.md) | Stable Rust + Cargo | `cargo run --release --manifest-path cfspeed_rs/Cargo.toml -- --duration 5 --json` |
-| [C#](cfspeed_cs/README.md) | .NET 8 SDK | `dotnet run --project cfspeed_cs -- --duration 5 --json` |
+| [C#](cfspeed_cs/README.md) | .NET 10 SDK | `dotnet run --project cfspeed_cs -- --duration 5 --json` |
 | [Bash](cfspeed_sh/README.md) | Bash 4+, curl, jq, GNU coreutils, awk | `bash cfspeed_sh/cfspeed.sh --duration 5 --json` |
 | [C++](cfspeed_cpp/README.md) | C++20 compiler, libcurl, nlohmann/json | [Build instructions](#compiled-ports) |
 | [Zig](cfspeed_zig/README.md) | Zig 0.14.1, curl, GNU date | [Build instructions](#compiled-ports) |
@@ -205,8 +205,8 @@ Do not assume that supplying a proxy URL guarantees traffic traverses it. The fo
 
 | Ports | Configured transport capability |
 |---|---|
-| Go | Legacy HTTP/SOCKS5 configuration; malformed proxy can fall back to direct |
-| Python | Legacy HTTP proxy configuration; SOCKS5 path has a known defect and must not be relied upon |
+| Go | HTTP(S)/SOCKS5 configuration; invalid or empty explicit proxies rejected |
+| Python | Explicit HTTP proxy only; SOCKS5/HTTPS-to-proxy rejected; no implicit environment proxy |
 | Rust, Bash, C, C++, Zig, PHP | HTTP(S)/SOCKS5 via their HTTP libraries or curl |
 | C#, PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
 | Java, Kotlin, Dart, Ruby | Unauthenticated HTTP proxy configuration |
@@ -221,7 +221,7 @@ TLS verification is enabled by default. Do not disable it unless intentionally t
 - Tests for original Go/Python ports and Node.js/Rust unit tests.
 - Shared loopback fixture for experimental CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
 - Build artifacts for selected compiled ports and Python distributions. Download them from successful workflow runs; artifacts are not public registry releases.
-- Weekly Dependabot checks for GitHub Actions upgrades.
+- Weekly Dependabot checks for GitHub Actions, Rust and Python dependency updates. Separate vulnerability checks run in the security workflow.
 
 Run tests locally from the root:
 
@@ -255,6 +255,8 @@ All 30 planned ports now have source. See the [language inventory](PROJECT.md#la
 ## Project documentation
 
 - [Project roadmap and known gaps](PROJECT.md)
+- [Release-readiness security audit](SECURITY_AUDIT.md)
+- [Security policy](SECURITY.md)
 - [Measurement specification](specs/algorithm.md)
 - [JSON result schema](specs/result.schema.json)
 - [Contributor / AI guide](AI.md)

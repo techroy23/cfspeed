@@ -39,7 +39,7 @@ defmodule CFSpeed do
   defp sec(t), do: :erlang.float_to_binary(max(t,0.001), decimals: 6)
   defp request(o,path,mode,t,payload \\ "") do
     if t<=0, do: raise("Deadline")
-    common = ["-q","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",sec(t),"--header","Accept-Encoding: identity"]
+    common = ["-q","--globoff","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",sec(t),"--header","Accept-Encoding: identity"]
     extra = if mode==:trace do
       ["--max-filesize","65536","--write-out","\n%{http_code}"]
     else

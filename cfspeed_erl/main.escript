@@ -44,7 +44,7 @@ collect(P,Acc,Deadline,N)->
     end.
 request(O,Path,Mode,T,Payload)->
     true=T>0,
-    Common=["-q","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",sec(T),"--header","Accept-Encoding: identity"],
+    Common=["-q","--globoff","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",sec(T),"--header","Accept-Encoding: identity"],
     Extra=case Mode of
         trace->["--max-filesize","65536","--write-out","\n%{http_code}"];
         _->["--output","/dev/null","--write-out","%{http_code} %{size_download} %{size_upload} %{time_total}"]++

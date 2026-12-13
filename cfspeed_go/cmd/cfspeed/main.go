@@ -43,14 +43,12 @@ func main() {
 	if *insecure {
 		opts = append(opts, cfspeed.WithInsecure())
 	}
-	if *proxy != "" {
-		opts = append(opts, cfspeed.WithProxy(*proxy))
-	}
+	flag.Visit(func(f *flag.Flag) { if f.Name == "proxy" { opts = append(opts, cfspeed.WithProxy(*proxy)) } })
 
 	client := cfspeed.New(opts...)
 
 	if proxyParseErr := client.ProxyParseError(); proxyParseErr != nil {
-		log.Printf("Warning: %v (test will continue without proxy)", proxyParseErr)
+		log.Fatalf("Invalid proxy: %v", proxyParseErr)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

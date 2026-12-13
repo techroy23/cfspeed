@@ -1,6 +1,6 @@
 # Project roadmap
 
-cfspeed is a multi-language SDK and CLI for Cloudflare connection diagnostics. Go and Python remain supported independent implementations.
+cfspeed is a multi-language SDK and CLI for Cloudflare connection diagnostics. Go and Python are the original implementations; all ports require the release-readiness gate before stable classification.
 
 - [x] Define shared target measurement contract and backwards-compatible JSON schema.
 - [ ] Reconcile Go/Python defaults, statistics, cancellation, byte accounting and proxy behavior; add cross-language conformance checks.
@@ -13,7 +13,8 @@ cfspeed is a multi-language SDK and CLI for Cloudflare connection diagnostics. G
 - [x] Experimental C, Nim, D, Crystal and Lua CLI source implementations and CI jobs.
 - [x] Reserve placeholder directories for all ten remaining planned languages.
 - [x] Add experimental V, Odin, Free Pascal, OCaml and Haskell source and CI (batch 2); passed PR #6 CI audit.
-- [x] Add experimental Elixir, Erlang, Julia, Perl and R source and CI (batch 3); verification pending.
+- [x] Add experimental Elixir, Erlang, Julia, Perl and R source and CI (batch 3); passed PR #7 smoke-test log audit.
+- [ ] Complete the [security and correctness release gate](SECURITY_AUDIT.md) before binary release work.
 - [ ] Add verified cross-platform binary builds and release automation.
 - [ ] Extend conformance coverage, verify proxy paths and cross-platform behavior.
 - [ ] IPv4/IPv6, source bind, HTTP protocol selection, adaptive concurrency, data cap, connection timings and bufferbloat reporting.
@@ -51,15 +52,17 @@ This is the canonical language tracker. Source availability is separate from CI 
 | Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | Experimental — passed PR #6 CI audit |
 | OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | Experimental — passed PR #6 CI audit |
 | Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | Experimental — passed PR #6 CI audit |
-| Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Experimental — source available; CI pending |
-| Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Experimental — source available; CI pending |
-| Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Experimental — source available; CI pending |
-| Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | Experimental — source available; CI pending |
-| R | [`cfspeed_r/`](cfspeed_r/README.md) | Experimental — source available; CI pending |
+| Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Experimental — passed PR #7 smoke tests; release audit pending |
+| Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Experimental — passed PR #7 smoke tests; release audit pending |
+| Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Experimental — passed PR #7 smoke tests; release audit pending |
+| Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | Experimental — passed PR #7 smoke tests; release audit pending |
+| R | [`cfspeed_r/`](cfspeed_r/README.md) | Experimental — passed PR #7 smoke tests; release audit pending |
 
 Target: 30 languages. Current source implementations: 30. Placeholders: 0. Cross-platform builds and binary releases are separate milestones, not additional languages.
 
 ## Existing gaps found by source inspection
+
+Historical pre-audit baseline. See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for candidate fixes and remaining blockers.
 
 | Area | Go | Python |
 |---|---|---|

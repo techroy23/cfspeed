@@ -49,7 +49,7 @@ local function child(args)
 end
 local function request(o,path,mode,t,payload)
  assert(t>0,"Deadline")
- local a={"-q","--silent","--fail","--proto","=http,https","--noproxy","*","--proxy","","--max-time",string.format("%.6f",math.max(0.001,t)),"--header","Accept-Encoding: identity"}
+ local a={"-q","--globoff","--silent","--fail","--proto","=http,https","--noproxy","*","--proxy","","--max-time",string.format("%.6f",math.max(0.001,t)),"--header","Accept-Encoding: identity"}
  local function add(...)for _,v in ipairs({...})do a[#a+1]=v end end
  if mode=="trace" then add("--max-filesize","65536","--write-out","\n%{http_code}")
  else

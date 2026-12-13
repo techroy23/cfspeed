@@ -15,3 +15,7 @@ Use the canonical [language inventory](PROJECT.md#language-inventory) before pro
 V and Odin CI downloads are pinned to upstream compiler releases and verified using published SHA-256 digests. Review compiler upgrades separately from Actions major updates.
 
 Julia uses the latest verified setup-julia major (v3, Node24) with Julia 1.10 and its own Project.toml. Elixir and Erlang use matching Ubuntu packages and jiffy; Perl uses core modules and R uses jsonlite. All five reject explicit proxy configurations.
+
+## Release-readiness policy
+
+Do not mark a port stable merely because smoke tests pass. Follow SECURITY_AUDIT.md. All confirmed high-risk defects must be closed, proxy and TLS tests must prove routing, malformed inputs must not initiate traffic, and memory/deadline/cancellation tests must pass. Maintain supported runtime versions. Review vulnerability scan results and dependency inventories; do not invent CVE assignments or silently suppress warnings. Do not build release binaries until this gate is passed.

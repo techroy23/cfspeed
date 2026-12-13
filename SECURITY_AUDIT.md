@@ -1,0 +1,91 @@
+# Release-readiness audit (initial static pass, 2026-12-14)
+
+Baseline: main cced1d70e3381d5afcca813af4f6dd39cb14849d, 30 implementations. PR #7 passed 32 Linux CI jobs; this does not establish production readiness. This review covers the source-level transport, option parsing, timing, resource and dependency patterns of all 30 ports, not exhaustive line-by-line verification, dynamic fuzzing or a CVE certification. The initial hardening changes are candidates until CI and the relevant regression tests pass.
+
+## Threat model
+
+A user or embedding service may supply malformed options or an untrusted endpoint; a remote HTTP server or proxy may return oversized, malformed, delayed or misleading responses. A local user may observe command arguments or environment. A speed test intentionally performs outbound traffic and may consume substantial bandwidth. Do not expose arbitrary endpoint/proxy options to untrusted web users without SSRF controls, egress policy, authentication and rate limits. Direct tests are not anonymity tools.
+
+## Findings and disposition
+
+| ID | Priority | Confirmed observation / risk | Candidate action or remaining gate |
+|---|---|---|---|
+| S01 | High | Go invalid proxy URL could fall back to direct traffic; parse error embedded raw credential-bearing URL. | Reject invalid/explicit empty proxy in SDK and CLI; redact errors. Verify HTTP, HTTPS and SOCKS routes positively. |
+| S02 | High | Python SOCKS handler never installed its socket on HTTP connection; default urllib proxy handler can bypass explicit HTTP proxy using NO_PROXY. | Remove ineffective handler, reject SOCKS/HTTPS-to-proxy until implemented, direct by default, explicit HTTP handler ignores environment bypass. Positive CONNECT/auth tests pending. |
+| S03 | High | Python resp.read() and Go discovery io.ReadAll unbounded; Swift dataTask and PowerShell default SendAsync buffer full response; Kotlin discovery ofString unbounded. | Go/Python bounded/streamed candidate fixes. Swift, PowerShell and Kotlin still require streaming and resource regression tests. |
+| S04 | High | Go allocated upload per worker and Python generated payload per iteration. Rust clones Vec for each POST. Many buffered ports allow up to ~2 GiB per payload and 64 streams. | Share immutable payload in Go/Python, cap their upload at 256 MiB. Rust and other ports need aggregate resource budgets, limits and stress tests. |
+| S05 | Medium | Go/Python counted failed status and permitted redirects; Go discovery fell back to 1.1.1.1 even for alternate endpoint; Python phase statistics used configured duration. | Candidate 2xx-only, no redirects, no fallback, actual phase time; Go median absolute deviation and overflow checks. |
+| S06 | Medium | curl CLI defaults to URL globbing, allowing unintended expansion of bracket/brace expressions in supplied endpoints. Bash accepted explicit empty proxy. | Disable globbing in all 16 subprocess ports; reject empty Bash proxy. Confirm exact endpoint traffic. |
+| S07 | Medium | Python 3.10 EOL (2026-10-01), Go 1.22 outside upstream supported releases, .NET 8 EOL (2026-11-10), Node 20 EOL (2026-03-24). | Move CI to Python 3.11/3.14, Go 1.27, C# .NET 10; require maintained Node 22+. Verify migration and docs. |
+| S08 | Medium | Cargo lockfile absent from baseline; Julia Manifest ignored; Dependabot tracked Actions only; apt/runtime package versions vary. | Add dependency audits and update configuration, capture Rust resolved lockfile. Commit reviewed locks and record resolved runtime/OS dependency inventories before release. |
+| S09 | Medium | Existing shared fixture validates happy path and one 503 test, but not redirect target, no-network invalid inputs, genuine proxy traffic, TLS failures, slow/truncated bodies, early successful POST acknowledgment or cancellation. | Add redirect and no-network validation checks now; expand negative fixture and SDK tests in follow-up. |
+| S10 | Medium | Several curl proxy-capable CLIs pass credentials in child arguments; any CLI proxy argument is locally observable. | Redact diagnostic output; design secret-file/stdin/env configuration with documented local threat model. |
+| S11 | Medium | Python socket inactivity timeout is not a hard overall deadline; Java trace InputStream read may outlive request timeout; Swift cancels then waits without bound; Bash wall clock; R phase entry wall clock. | Add slow-drip, stuck DNS, cancellation and clock-jump tests; make deadlines monotonic and join workers. |
+| S12 | Medium | Upload success status alone does not prove full request payload received; HTTP peer may send early 2xx. Download partial/truncation behavior differs by transport. | Validate completed upload counts/response, add early-response and truncated-body fixtures. |
+| S13 | Medium | CLI argument validation varies; signed/overflowing values, zero, NaN, huge durations, empty URLs and repeated options can diverge. | Extend common boundary tests and implement common safe ranges without silently changing published API defaults. |
+| S14 | Medium | Discovery fields are untrusted remote text, some human output prints them without sanitizing terminal control codes. | Normalize length/character set; test malformed UTF-8 and ANSI/control characters; preserve valid JSON. |
+| S15 | Medium | Temp files, subprocess and thread cleanup need abnormal termination coverage; D temp dir permissions depend on umask, V inert handles allocated, Bash may kill worker shell without killing curl descendant. | Test SIGINT/SIGTERM, child reaping, private permissions, cleanup under disk-full and spawn failure. |
+
+## Port-by-port review register
+
+All rows are pending release promotion. Common checks apply even where no separate defect was identified in this static pass.
+
+| Port | Source | Main remaining review focus |
+|---|---|---|
+| Go | cfspeed_go/cfspeed.go, cmd/cfspeed/main.go | Candidate S01/S03/S04/S05 fixes, validate proxy/TLS, slow response and cancellation regressions, API compatibility. |
+| Python | cfspeed_py/src/cfspeed/client.py, cli.py | Candidate S02–S05 fixes, authenticated CONNECT routing, truncated reads, hard deadline, optional SOCKS reimplementation. |
+| JavaScript | cfspeed_js/index.js, cli.js | AbortSignal timer range, huge payload/sample counts, cancellation and environment proxy tests. |
+| Rust | cfspeed_rs/src/lib.rs, main.rs | Per-request Vec clone, unchecked huge duration/allocations, worker panics, resolved dependencies. |
+| C# | cfspeed_cs/SpeedClient.cs, Program.cs | .NET 10 migration, timer/payload bounds, cancellation cleanup, WebProxy routing. |
+| Bash | cfspeed_sh/cfspeed.sh | S06, wall clock, subprocess cancellation, trace HTTP status, proxy secret argv, integer bounds. |
+| C++ | cfspeed_cpp/main.cpp | Prefix-only proxy/base validation, unchecked libcurl option failures, size/timeout bounds, sanitizer tests. |
+| Zig | cfspeed_zig/main.zig | S06, child reaping/output bounds, proxy credentials, compiler lifecycle; private exclusive payload file present. |
+| PHP | cfspeed_php/cfspeed.php | curl_multi status/cleanup, shared payload copies, TLS and proxy routing, PHP/libcurl lifecycle. |
+| Java | cfspeed_java/Main.java | Discovery InputStream read deadline; payload heap budget and executor cancellation. |
+| PowerShell | cfspeed_ps/cfspeed.ps1 | Full response buffering up to 2 GiB, async cleanup, runtime/HTTP proxy capability. |
+| Kotlin | cfspeed_kt/Main.kt | Discovery ofString unbounded, signed/overflow input, cancellation, heap limits. |
+| Swift | cfspeed_swift/main.swift | URLSession dataTask buffering, cancel-then-unbounded semaphore wait, environment proxy routing. |
+| Dart | cfspeed_dart/main.dart | Payload allocation, Future.timeout cleanup, direct/explicit proxy and TLS, per-request connection cost. |
+| Ruby | cfspeed_rb/cfspeed.rb | Request-wide Timeout interruption, proxy auth behavior, payload bounds, thread cleanup. |
+| C | cfspeed_c/main.c | libcurl setopt errors and proxy parsing, sanitizers, integer conversion and aggregate limits. |
+| Nim | cfspeed_nim/main.nim | S06, process scheduler and private files, watchdog/kill/reap and curl 8.3+ runtime. |
+| D | cfspeed_d/main.d | S06, thread and subprocess cleanup, private directory permissions, stdout bound. |
+| Crystal | cfspeed_cr/main.cr | S06, fiber exceptions and subprocess startup, tempfile/disk budgets, cleanup. |
+| Lua | cfspeed_lua/main.lua | S06, uv child/pipe error and close ordering, coroutine exceptions, output limits. |
+| V | cfspeed_v/main.v | S06, inert process handles, reaping, compiler API changes and resource stress. |
+| Odin | cfspeed_odin/main.odin | S06, process error vs timeout cleanup, private result files and allocator paths. |
+| Free Pascal | cfspeed_pas/main.pas | S06, process status/kill cleanup, temp directory collision handling, integer limits. |
+| OCaml | cfspeed_ml/main.ml | S06, thread spawn failure, timeout subprocess and private files, bounded reads. |
+| Haskell | cfspeed_hs/Main.hs | S06, async exception cleanup, subprocess output and payload bounds, GHC/package consistency. |
+| Elixir | cfspeed_ex/main.exs | S06, linked Task failure and cleanup, System.cmd output, BEAM/OTP/jiffy versions. |
+| Erlang | cfspeed_erl/main.escript | S06, monitored workers and port mailbox cleanup, deadline and jiffy version. |
+| Julia | cfspeed_jl/main.jl, Project.toml | S06, task cancellation and output caps, dependency lock and runtime support. |
+| Perl | cfspeed_pl/main.pl | S06, fork/child cleanup, pipe output cap checked after read, worker result files. |
+| R | cfspeed_r/main.R | S06, wall-clock phase entry, fork failure/cleanup, shell quoting and dependency versions. |
+
+## Dependency and CVE evidence
+
+Sources checked 2026-12-14:
+- https://go.dev/doc/security/ and https://go.dev/doc/devel/release — supported Go releases, security fixes.
+- https://devguide.python.org/versions/ and https://www.python.org/downloads/release/python-31022/ — Python lifecycle.
+- https://dotnet.microsoft.com/en-us/platform/support/policy — .NET lifecycle.
+- https://nodejs.org/en/about/eol — Node lifecycle.
+- https://curl.se/docs/security.html and https://ubuntu.com/security/notices — upstream advisories and distribution backports. Do not classify by upstream version string alone.
+- https://rustsec.org/ — Rust dependency advisories.
+- https://curl.se/docs/manpage.html#-g — URL expansion.
+
+The connected GitHub interface rejected Dependabot/code-scanning/secret-scanning alert endpoints, so their status is UNKNOWN, not clean. No cfspeed-specific CVE is established by this review. The new workflow runs govulncheck, cargo-audit and pip-audit; results pending. They do not cover all OS packages, runtime binaries, native libraries or Julia/R dependencies. Before release, collect per-port version inventories and SBOMs, scan resolved versions and distro package revisions, and review reachability. Do not suppress advisories without documented evidence. Audit tooling itself and CI dependencies are part of supply-chain review.
+
+## Mandatory promotion checklist (per port)
+
+- [ ] Confirm source findings fixed and regressions pass (including invalid input without network).
+- [ ] Confirm proxy routing and no bypass with reachable origin, unavailable proxy, NO_PROXY, authenticated proxy where supported, and DNS behavior for SOCKS.
+- [ ] Confirm TLS verification and opt-in bypass; no redirect or fallback to another origin.
+- [ ] Validate 2xx, 3xx, 4xx, 5xx, truncation, early upload response, oversized discovery, slow headers/body, DNS failure, reset, deadline and cancellation.
+- [ ] Verify bounded allocations/disk/process counts, no lingering workers/children or temp files after failures, and exact byte/MAD/elapsed math.
+- [ ] Run language-native unit tests, shared fixtures, fuzzing or sanitizer checks appropriate to runtime.
+- [ ] Record maintained runtime/dependencies, review advisory results and SBOM; close applicable high/critical findings.
+- [ ] Review all raw CI logs, repeat flaky tests, and verify intended supported OSes before claiming those platforms.
+- [ ] Document unsupported capabilities and stable API/CLI expectations. Promote a port only after evidence is recorded.
+
+Keep experimental/beta labels until the evidence exists. A supported capability matrix can honestly exclude unsupported protocols; stable does not mean every optional feature is implemented. No binary-release work until the release gate is satisfied.

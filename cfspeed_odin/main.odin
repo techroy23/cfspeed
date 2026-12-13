@@ -72,7 +72,7 @@ start_job :: proc(o: ^Options,path,mode: string,t:f64,payload:string="") -> (Job
  defer delete(timeout);defer delete(url)
  args: [dynamic]string
  defer delete(args)
- append(&args,"/bin/sh","-c","output=$1; shift; exec /usr/bin/curl \"$@\" > \"$output\"","cfspeed-curl",stats,"-q","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",timeout,"--header","Accept-Encoding: identity","--write-out","%{http_code} %{size_download} %{size_upload} %{time_total}")
+ append(&args,"/bin/sh","-c","output=$1; shift; exec /usr/bin/curl \"$@\" > \"$output\"","cfspeed-curl",stats,"-q","--globoff","--silent","--fail","--proto","=http,https","--noproxy","*","--max-time",timeout,"--header","Accept-Encoding: identity","--write-out","%{http_code} %{size_download} %{size_upload} %{time_total}")
  if mode=="trace" { append(&args,"--max-filesize","65536","--output",body) }
  else {
   append(&args,"--output","/dev/null")
