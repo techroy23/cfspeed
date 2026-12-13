@@ -19,3 +19,7 @@ zig-out/
 .dart_tool/
 *.jar
 nimcache/
+*.cmx
+*.cmi
+*.hi
+*.ppu

@@ -1,9 +1,8 @@
-# Free Pascal — planned port
+# Free Pascal (experimental CLI)
 
-**Status: Placeholder only — not implemented.**
+Linux, Free Pascal 3.2+, FCL units, curl 8.3+. A single process scheduler manages concurrent curl transfers and deadlines; direct HTTP(S) only, explicit proxies and TLS bypass rejected. Process overhead included; caller cancellation pending.
 
-Reserved for an independent Free Pascal implementation of cfspeed (planned expansion batch 2 of the 30-language roadmap).
-
-No executable, SDK, package or CI job exists for this port yet. Runtime requirements, dependencies, transports and supported platforms will be documented when the implementation is added.
-
-Before implementation, read the [measurement contract](../specs/algorithm.md), [JSON schema](../specs/result.schema.json), [project roadmap](../PROJECT.md#language-inventory) and [contributor guide](../AI.md). Add an independent measurement engine, CLI, accurate usage documentation and strict loopback conformance coverage before marking this port experimental. Do not wrap another cfspeed implementation or claim unsupported features.
+```sh
+fpc -O2 -ocfspeed-pascal cfspeed_pas/main.pas
+./cfspeed-pascal --duration 5 --json
+```
