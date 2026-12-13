@@ -128,6 +128,6 @@ void run(string[] args){
  r["download_mbps"]=JSONValue(d.mbps);r["upload_mbps"]=JSONValue(u.mbps);r["latency_ms"]=JSONValue(m);r["jitter_ms"]=JSONValue(j);
  r["loaded_latency_ms"]=JSONValue(d.loaded);r["upload_loaded_latency_ms"]=JSONValue(u.loaded);r["colo"]=JSONValue(colo);r["server"]=JSONValue(server);
  r["timestamp"]=JSONValue(stamp);r["download_bytes"]=JSONValue(d.bytes);r["upload_bytes"]=JSONValue(u.bytes);r["parallel_streams"]=JSONValue(o.parallel);r["failed_streams"]=JSONValue(d.failed+u.failed);
- if(o.outputJson)writeln(JSONValue(r).toJSON);else writeln("Download: ",d.mbps," Mbps\nUpload: ",u.mbps," Mbps\nLatency: ",m," ms");
+ if(o.outputJson)writeln(JSONValue(r).toString());else writeln("Download: ",d.mbps," Mbps\nUpload: ",u.mbps," Mbps\nLatency: ",m," ms");
 }
 int main(string[] args){try{run(args);return 0;}catch(Exception){stderr.writeln("Speed test failed (check options and connectivity; explicit proxy is unsupported)");return 1;}}
