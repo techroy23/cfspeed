@@ -13,3 +13,6 @@ cfspeed_rs/target/
 cfspeed_cs/bin/
 cfspeed_cs/obj/
 dist/
+.zig-cache/
+zig-out/
+*.class

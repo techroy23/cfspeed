@@ -7,8 +7,9 @@ cfspeed is a multi-language SDK and CLI for Cloudflare connection diagnostics. G
 - [x] Experimental Rust SDK/CLI (blocking reqwest, phase timeouts; cancellation pending).
 - [ ] TypeScript typings and full proxy/transport parity for Node.js.
 - [x] Experimental Bash/curl and C# implementations.
-- [x] Six-language CI matrix and build artifacts; shared loopback CLI smoke tests for new ports.
-- [ ] Evaluate C++, Zig and other ports; extend conformance coverage and verify proxy paths.
+- [x] Eleven-language CI matrix and build artifacts; shared loopback CLI smoke tests for new ports.
+- [x] Experimental C++, Zig, PHP, Java and PowerShell ports; add shared loopback checks.
+- [ ] Kotlin, Swift, Dart and Ruby; extend conformance coverage and verify proxy paths.
 - [ ] IPv4/IPv6, source bind, HTTP protocol selection, adaptive concurrency, data cap, connection timings and bufferbloat reporting.
 - [ ] Controlled benchmark harness, optional Cloudflare benchmarks and package releases.
 - [ ] Optional self-hosted dashboard: Go backend, port 3000, Docker default bridge, optional SQLite history.

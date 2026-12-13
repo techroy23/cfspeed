@@ -1,6 +1,6 @@
 # cfspeed
 
-> Cloudflare speed test — Go, Python, Node.js, Rust, C# and Bash.
+> Cloudflare speed test — 11 independent language implementations.
 >
 > `go get github.com/techroy23/cfspeed/cfspeed_go` . `pip install cfspeed`
 
@@ -10,7 +10,7 @@
 
 **cfspeed** measures your connection to the nearest Cloudflare edge using speed.cloudflare.com. It runs parallel HTTP streams for download and upload, measures idle and loaded latency, and outputs CLI results or JSON.
 
-The repo has two established independent implementations and four experimental ports:
+The repo has two established independent implementations and nine experimental ports:
 
 | Language | Directory | Module / Package | Install |
 |----------|-----------|-----------------|---------|
@@ -20,6 +20,11 @@ The repo has two established independent implementations and four experimental p
 | **Rust (experimental)** | [`cfspeed_rs/`](./cfspeed_rs) | Cargo | `cargo run --manifest-path cfspeed_rs/Cargo.toml -- --json` |
 | **C# (experimental)** | [`cfspeed_cs/`](./cfspeed_cs) | .NET 8 | `dotnet run --project cfspeed_cs -- --json` |
 | **Bash (experimental)** | [`cfspeed_sh/`](./cfspeed_sh) | Linux shell | `bash cfspeed_sh/cfspeed.sh --json` |
+| **C++ (experimental)** | [`cfspeed_cpp/`](./cfspeed_cpp) | C++20 + libcurl | See port README |
+| **Zig (experimental)** | [`cfspeed_zig/`](./cfspeed_zig) | Zig 0.14.1 + curl | See port README |
+| **PHP (experimental)** | [`cfspeed_php/`](./cfspeed_php) | PHP 8.1+ | `php cfspeed_php/cfspeed.php --json` |
+| **Java (experimental)** | [`cfspeed_java/`](./cfspeed_java) | JDK 21 | See port README |
+| **PowerShell (experimental)** | [`cfspeed_ps/`](./cfspeed_ps) | PowerShell 7.4+ | `pwsh -File cfspeed_ps/cfspeed.ps1 --json` |
 
 CI runs language-specific tests and shared loopback CLI checks; successful builds produce downloadable Actions artifacts, not registry releases.
 

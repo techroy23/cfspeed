@@ -95,3 +95,63 @@ jobs:
       - run: bash -n cfspeed_sh/cfspeed.sh
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- bash cfspeed_sh/cfspeed.sh
+  cpp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev nlohmann-json3-dev
+      - run: mkdir -p dist && g++ -std=c++20 -O2 -pthread cfspeed_cpp/main.cpp -lcurl -o dist/cfspeed-cpp
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-cpp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cfspeed-cpp-linux
+          path: dist/cfspeed-cpp
+  zig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: '0.14.1'
+      - run: mkdir -p dist && zig build-exe cfspeed_zig/main.zig -O ReleaseFast -femit-bin=dist/cfspeed-zig
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-zig
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cfspeed-zig-linux
+          path: dist/cfspeed-zig
+  php:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y php-cli php-curl
+      - run: php -l cfspeed_php/cfspeed.php
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- php cfspeed_php/cfspeed.php
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: mkdir -p dist/java && javac -d dist/java cfspeed_java/Main.java && jar --create --file dist/cfspeed-java.jar --main-class Main -C dist/java .
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- java -jar dist/cfspeed-java.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cfspeed-java
+          path: dist/cfspeed-java.jar
+  powershell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- pwsh -NoProfile -File cfspeed_ps/cfspeed.ps1
