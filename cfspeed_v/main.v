@@ -228,7 +228,7 @@ fn run() ! {
  if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
  if !(o.base.starts_with('http://') || o.base.starts_with('https://')) || o.base.contains_any('@?# \r\n\t') { return error('Invalid URL') }
  o.base=o.base.trim_right('/')
- tmp:=os.execute('mktemp -d /tmp/cfspeed-v-XXXXXXXX')
+ tmp:=os.exec_opt(['mktemp', '-d', '/tmp/cfspeed-v-XXXXXXXX'])!
  if tmp.exit_code!=0 { return error('Temporary directory failure') }
  o.workdir=tmp.output.trim_space()
  defer { os.rmdir_all(o.workdir) or {} }
@@ -247,7 +247,7 @@ fn run() ! {
  mut idle:=[]f64{}
  for _ in 0..o.samples {
   seq[0]++
-  if r:=request(o,'/__down?bytes=0','head',o.timeout,seq) { idle<<r.lat }
+  if r:=request(o,'/__down?bytes=0','head',o.timeout,seq[0]) { idle<<r.lat }
  }
  if idle.len==0 { return error('No probes') }
  m:=median(idle)
