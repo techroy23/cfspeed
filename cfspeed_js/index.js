@@ -50,6 +50,7 @@ export class Client {
       'https:': new https.Agent({keepAlive:true,maxSockets:this.parallel+2,rejectUnauthorized:!this.insecure})
     };
     let nonce = 0;
+    const runID = randomBytes(8).toString('hex');
     const request = (method,path,body,phaseSignal,collect=false) => new Promise((resolve,reject) => {
       const url = new URL(this.base+path);
       const transport = url.protocol === 'https:' ? https : http;
@@ -93,7 +94,7 @@ export class Client {
         await Promise.all(Array.from({length:this.parallel},async()=>{
           while(!phaseSignal.aborted && performance.now()<deadline){
             try{
-              const n=await request(upload?'POST':'GET',upload?'/__up?nocache='+(++nonce):'/__down?bytes='+this.downloadSize+'&nocache='+(++nonce),payload,phaseSignal);
+              const n=await request(upload?'POST':'GET',upload?'/__up?nocache='+(runID+'-'+(++nonce)):'/__down?bytes='+this.downloadSize+'&nocache='+(runID+'-'+(++nonce)),payload,phaseSignal);
               bytes+=upload?payload.length:n;
             }catch{if(!phaseSignal.aborted)failures++;break;}
           }

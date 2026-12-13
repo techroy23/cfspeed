@@ -16,7 +16,6 @@ The repo has two established independent implementations and an experimental Nod
 |----------|-----------|-----------------|---------|
 | **Go** | [`cfspeed_go/`](./cfspeed_go) | `github.com/techroy23/cfspeed/cfspeed_go` | `go get` |
 | **Python** | [`cfspeed_py/`](./cfspeed_py) | `cfspeed` | `pip install` |
-
 | **Node.js (experimental)** | [`cfspeed_js/`](./cfspeed_js) | Local ES module | `node cfspeed_js/cli.js` |
 
 See the [measurement specification](specs/algorithm.md), [JSON schema](specs/result.schema.json), and [roadmap](PROJECT.md) for current compatibility gaps and planned ports.
@@ -375,11 +374,11 @@ pytest tests/ -v                          # 26 tests
 
 ## FAQ
 
-**Q: Why are there two implementations?**
-A: Go for CLI distribution via `go install`. Python for scripting and automation.
+**Q: Why are there multiple implementations?**
+A: Go for CLI distribution via `go install`, Python for scripting and automation, and Node.js for JavaScript applications (experimental).
 
 **Q: Do they share code?**
-A: No - each is an independent port with the same behaviour.
+A: No - each is an independent port targeting a shared measurement contract; see the roadmap for known differences.
 
 **Q: Can I use this behind a NAT or CGNAT?**
 A: Yes. Cloudflare's test uses short-lived HTTP connections that work behind NAT. Your external IP is never sent to us.
