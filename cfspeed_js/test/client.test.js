@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { Client, median, jitter, parseSize } from '../index.js';
+import { Client, DiagnosticError, validateResult, median, jitter, parseSize } from '../index.js';
 async function fixture(t,fail=false){
   const server=http.createServer((req,res)=>{
     if(req.url.startsWith('/cdn-cgi/trace'))return res.end('colo=TEST\nloc=US\n');
@@ -28,6 +28,22 @@ test('local full run',async t=>{
 });
 test('HTTP failures are not throughput',async t=>{
   await assert.rejects(new Client(await fixture(t,true)).run(),/zero successful bytes/);
+});
+test('HTTP failure exposes both legacy description and safe structured fields',async t=>{
+  await assert.rejects(new Client(await fixture(t,true)).run(),err=>{
+    assert.ok(err instanceof DiagnosticError);
+    assert.equal(err.code,'E_TRANSPORT');
+    assert.equal(err.phase,'download');
+    assert.equal(err.message,'Download transferred zero successful bytes');
+    return true;
+  });
+});
+test('invalid internal values are rejected before serialization',()=>{
+  const valid={download_mbps:1,upload_mbps:1,latency_ms:1,jitter_ms:0,loaded_latency_ms:0,upload_loaded_latency_ms:0,download_bytes:4096,upload_bytes:4096,parallel_streams:2,failed_streams:0};
+  assert.doesNotThrow(()=>validateResult(valid));
+  for(const bad of [{download_mbps:NaN},{upload_mbps:Infinity},{latency_ms:-1},{download_bytes:0},{upload_bytes:Number.MAX_SAFE_INTEGER+1},{failed_streams:5}]){
+    assert.throws(()=>validateResult({...valid,...bad}),{code:'E_INVALID_RESULT',phase:'output'});
+  }
 });
 test('cancel before start',async()=>{
   const c=new AbortController();c.abort();await assert.rejects(new Client().run({signal:c.signal}),{name:'AbortError'});

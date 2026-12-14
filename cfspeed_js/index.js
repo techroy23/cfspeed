@@ -25,7 +25,7 @@ const positive = (n, name, integer=false, max=86400) => {
 };
 
 export class DiagnosticError extends Error {
-  constructor(code,phase){super(code);this.code=code;this.phase=phase;}
+  constructor(code,phase,message=code){super(message);this.name='DiagnosticError';this.code=code;this.phase=phase;}
 }
 export function validateResult(r){
   for(const k of ['download_mbps','upload_mbps','latency_ms','jitter_ms','loaded_latency_ms','upload_loaded_latency_ms'])
@@ -75,14 +75,14 @@ export class Client {
         if (res.statusCode < 200 || res.statusCode >= 300) { res.destroy(); reject(new Error('HTTP '+res.statusCode)); return; }
         res.on('data',chunk=>{
           count+=chunk.length;
-          if(count>cap){const e=new DiagnosticError('E_RESPONSE_LIMIT','transport');reject(e);res.destroy();return;}
+          if(count>cap){const e=new DiagnosticError('E_RESPONSE_LIMIT','transport','Response exceeds limit');reject(e);res.destroy();return;}
           if(collect) chunks.push(chunk);
         });
         res.on('end',()=>{
-          if(!res.complete||!req.writableFinished){reject(new DiagnosticError('E_RESPONSE_INVALID','transport'));return;}
+          if(!res.complete||!req.writableFinished){reject(new DiagnosticError('E_RESPONSE_INVALID','transport','Incomplete HTTP transfer'));return;}
           resolve(collect?Buffer.concat(chunks).toString('utf8'):count);
         });
-        res.on('aborted',()=>reject(new DiagnosticError('E_RESPONSE_INVALID','transport')));
+        res.on('aborted',()=>reject(new DiagnosticError('E_RESPONSE_INVALID','transport','Response aborted')));
       });
       req.on('error',reject);
       req.end(body);
@@ -120,7 +120,7 @@ export class Client {
       signal?.throwIfAborted();
       const name=upload?'upload':'download';
       if(arithmetic)throw new DiagnosticError('E_ARITHMETIC',name);
-      if(bytes===0)throw new DiagnosticError(firstFailure??'E_TRANSPORT',name);
+      if(bytes===0)throw new DiagnosticError(firstFailure??'E_TRANSPORT',name,(upload?'Upload':'Download')+' transferred zero successful bytes');
       if(!Number.isFinite(elapsed)||elapsed<=0)throw new DiagnosticError('E_INVALID_RESULT',name);
       return {bytes,mbps:bytes*8/elapsed/1000,loaded:median(latencies),failures};
     };
@@ -136,7 +136,7 @@ export class Client {
       }catch{signal?.throwIfAborted();}
       const idle=[];
       for(let i=0;i<this.samples;i++){try{idle.push(await probe(signal));}catch{signal?.throwIfAborted();}}
-      if(!idle.length)throw new DiagnosticError('E_TRANSPORT','latency');
+      if(!idle.length)throw new DiagnosticError('E_TRANSPORT','latency','All latency probes failed');
       result.latency_ms=median(idle);result.jitter_ms=jitter(idle);
       for(const upload of [false,true]){
         const p=await phase(upload);
