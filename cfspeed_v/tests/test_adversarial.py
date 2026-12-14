@@ -33,6 +33,14 @@ class Adversarial(fixture.Fixture):
 
     def do_GET(self):
         mode = self.server.resource_mode
+        if mode == 'partial-worker' and self.path.startswith('/__down'):
+            with self.server.lock:
+                self.server.download_attempts += 1
+                fail = self.server.download_attempts == 1
+            if fail:
+                self.record()
+                self.reply(503, b'not counted')
+                return
         if self.path.startswith("/__down") and mode in ("slow-header", "slow-body", "reset"):
             self.record()
             if mode == "reset":
@@ -55,6 +63,7 @@ class Adversarial(fixture.Fixture):
 
 server = fixture.StrictFixtureServer(("127.0.0.1", 0), Adversarial)
 server.early = 0
+server.download_attempts = 0
 thread = threading.Thread(target=server.serve_forever, daemon=True)
 thread.start()
 base = f"http://127.0.0.1:{server.server_port}"
@@ -102,6 +111,20 @@ try:
         fatal(p, "phase=download")
         assert time.monotonic() - start < 4, mode
     server.resource_mode = None
+
+    # Exactly one transfer worker fails, the other completes valid data.
+    server.resource_mode = "partial-worker"
+    p = subprocess.run(args + ["--parallel", "2", "--duration", "1.2",
+                              "--http-timeout", "2", "--data-cap", "256KiB"],
+                       capture_output=True, text=True, timeout=10)
+    assert p.returncode == 0, (p.returncode, p.stdout, p.stderr)
+    r = json.loads(p.stdout)
+    fixture.jsonschema.validate(r, fixture.SCHEMA, format_checker=fixture.jsonschema.Draft202012Validator.FORMAT_CHECKER)
+    assert r["failed_streams"] == 1 and r["download_bytes"] > 0 and r["upload_bytes"] > 0, r
+    assert r["download_bytes"] + r["upload_bytes"] < r["reserved_payload_bytes"] <= 262144, r
+    assert p.stderr.strip() == "cfspeed WARN W_PARTIAL_WORKERS port=v phase=transfer count=1", p.stderr
+    server.resource_mode = None
+    print("V partial-worker warning and failed-reservation accounting passed")
 
     # Deterministic random malformed size strings, numeric bounds, contradictory protocol/source.
     rng = random.Random(35)

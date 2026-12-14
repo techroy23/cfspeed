@@ -1,5 +1,0 @@
-# V weekly.2026.50 bundled Boehm GC: gc.c:15342 invokes internal_gc_warn_proc_none through an incompatible callback type.
-# CI only. Preserve all ASan and other UBSan checks, including function checks outside this exact dependency source file.
-# Remove after the pinned compiler/runtime fixes the callback type. This is a documented coverage exception, not a fix to libgc.
-[function]
-src:*/thirdparty/libgc/gc.c

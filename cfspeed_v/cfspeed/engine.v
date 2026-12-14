@@ -159,12 +159,13 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int,cance
   else {}
  }
  args << ['--',o.base+path]
+ launch_deadline:=now()+t+0.25
  mut argv := []&char{cap:args.len}
  for arg in args { argv << arg.str }
  pid:=C.cfspeed_curl_spawn(argv.data,argv.len,stats.str)
  if pid<=0 { return error('E_RESOURCE_SPAWN') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
- return Job{pid:pid,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,phase_limited:if phase_limited { 1 } else { 0 },expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
+ return Job{pid:pid,stats:stats,body:body,mode:mode,deadline:launch_deadline,phase_limited:if phase_limited { 1 } else { 0 },expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
 }
 fn (mut j Job) dispose() {
  if j.pid>0 {
@@ -213,6 +214,7 @@ fn (j Job) collect(code int) !Reply {
  l := (strconv.atof64(s[3]) or { return error('E_RESPONSE_INVALID') })*1000
  if b<0 || !(l>=0 && l<=86401000) { return error('E_RESPONSE_INVALID') }
  if j.expected>0 && b!=i64(j.expected) { return error('E_RESPONSE_INVALID') }
+ if j.mode=='head' && b!=0 { return error('E_RESPONSE_INVALID') }
  if j.mode=='trace' {
   body_size:=C.cfspeed_file_size(j.body.str)
   if down_bytes>65536 || body_size>65536 { return error('E_RESPONSE_LIMIT') }
@@ -224,6 +226,7 @@ fn (j Job) collect(code int) !Reply {
  tls:=(strconv.atof64(s[6]) or { return error('E_RESPONSE_INVALID') })*1000
  ttfb:=(strconv.atof64(s[7]) or { return error('E_RESPONSE_INVALID') })*1000
  for v in [dns,connect,tls,ttfb] { if !(v>=0 && v<=l+1) { return error('E_RESPONSE_INVALID') } }
+ if dns>connect+1 || connect>ttfb+1 || tls>ttfb+1 || (tls>0 && tls+1<connect) { return error('E_RESPONSE_INVALID') }
  if s[8] !in ['1.0','1.1','2','3'] { return error('E_RESPONSE_INVALID') }
  if j.protocol!='' && s[8]!=j.protocol { return error('E_RESPONSE_INVALID') }
  local_family:=C.cfspeed_ip_family(s[9].str)
@@ -299,6 +302,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
     }
    }
    if i<limit && slots[i].pid==0 && stopped[i]==0 && deadline-now()>0.002 && (budget==0 || cost<=budget-result.reserved) {
+    if sequence[0]>=2147483647 { return error('E_ARITHMETIC') }
     sequence[0] = sequence[0]+1
     id:=sequence[0]
     nonce:=o.workdir.all_after_last('/')+'-'+id.str()
@@ -332,6 +336,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
   }
   if slots[pi].pid==0 && now()>=next_probe && deadline-now()>0.002 {
    next_probe=now()+0.5
+   if sequence[0]>=2147483647 { return error('E_ARITHMETIC') }
    sequence[0] = sequence[0]+1
    remaining:=deadline-now()
    if remaining>0.002 {
@@ -344,11 +349,27 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
  }
  if result.bytes<=0 { return error(failure) }
  elapsed:=now()-start
- if !(elapsed>0 && elapsed<=86401000) { return error('E_INVALID_RESULT') }
- result.mbps=f64(result.bytes)*8/elapsed/1e6
- if !(result.mbps>=0 && result.mbps<=1.7976931348623157e308) { return error('E_INVALID_RESULT') }
+ result.mbps=throughput(result.bytes,elapsed)!
  result.loaded=median(values)
  return result
+}
+// Validate untrusted internal values without normalizing impossible measurements.
+fn throughput(bytes i64,elapsed f64) !f64 {
+ if bytes<=0 || !(elapsed>0 && elapsed<=86401000) { return error('E_INVALID_RESULT') }
+ mbps:=f64(bytes)*8/elapsed/1e6
+ if !(mbps>0 && mbps<=1.7976931348623157e308) { return error('E_INVALID_RESULT') }
+ return mbps
+}
+fn validate_totals(d Phase,u Phase,parallel int,cap i64,metrics []f64) ! {
+ if parallel<1 || parallel>64 || cap<0 { return error('E_INVALID_RESULT') }
+ for p in [d,u] {
+  if p.bytes<=0 || p.reserved<p.bytes || p.peak<1 || p.peak>parallel || p.failed<0 || p.failed>parallel || !(p.mbps>0 && p.mbps<=1.7976931348623157e308) { return error('E_INVALID_RESULT') }
+ }
+ if u.reserved>9223372036854775807-d.reserved { return error('E_ARITHMETIC') }
+ if cap>0 && d.reserved+u.reserved>cap { return error('E_INVALID_RESULT') }
+ for value in metrics {
+  if !(value>=0 && value<=86401000) { return error('E_INVALID_RESULT') }
+ }
 }
 // Validate and execute using the same engine for library and CLI callers.
 fn never_cancel() bool { return false }
@@ -477,14 +498,7 @@ fn measure_impl(options Options,cancelled fn () bool,mut stage []string) !Result
  stage[0]='upload'
  u:=phase(o,true,payload,mut seq,if o.data_cap>0 {o.data_cap-d.reserved} else {i64(0)},cancelled)!
  check_cancel(cancelled)!
- if u.reserved>9223372036854775807-d.reserved { return error('E_ARITHMETIC') }
- for p in [d,u] {
-  if p.bytes<=0 || p.reserved<p.bytes || p.peak<1 || p.peak>o.parallel || p.failed<0 || p.failed>o.parallel { return error('E_INVALID_RESULT') }
- }
- if o.data_cap>0 && d.reserved+u.reserved>o.data_cap { return error('E_INVALID_RESULT') }
- for value in [m,j,median(dns),median(connect),median(tls),median(ttfb),d.loaded,u.loaded] {
-  if !(value>=0 && value<=86401000) { return error('E_INVALID_RESULT') }
- }
+ validate_totals(d,u,o.parallel,o.data_cap,[m,j,median(dns),median(connect),median(tls),median(ttfb),d.loaded,u.loaded])!
  r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed,dns_ms:median(dns),connect_ms:median(connect),tls_ms:median(tls),ttfb_ms:median(ttfb),http_version:protocol,download_bufferbloat_ms:if d.loaded>0 {math.max(0,d.loaded-m)} else {0},upload_bufferbloat_ms:if u.loaded>0 {math.max(0,u.loaded-m)} else {0},reserved_payload_bytes:d.reserved+u.reserved,download_peak_streams:d.peak,upload_peak_streams:u.peak}
  return r
 }

@@ -1,5 +1,7 @@
 module cfspeed
 
+import math
+
 fn always_cancel() bool { return true }
 
 fn test_size_boundaries() {
@@ -48,4 +50,30 @@ fn test_curl_timeout_decimal_and_minimum() {
  assert curl_timeout_arg(0.0011)=='0.002'
  assert curl_timeout_arg(1.25)=='1.250'
  assert curl_timeout_arg(86400)=='86400.000'
+}
+
+fn test_internal_throughput_boundaries() {
+ assert (throughput(1000000,2.0) or { panic(err) })==4.0
+ for elapsed in [f64(0),-1.0,math.nan(),math.inf(1)] {
+  if _:=throughput(65536,elapsed) { assert false } else { assert err.msg()=='E_INVALID_RESULT' }
+ }
+ if _:=throughput(0,1.0) { assert false }
+}
+fn test_internal_result_injection() {
+ good:=Phase{bytes:65536,mbps:1.0,loaded:1.0,reserved:65536,peak:1}
+ validate_totals(good,good,2,131072,[f64(1),0]) or { panic(err) }
+ for bad in [
+  Phase{bytes:65536,mbps:math.nan(),reserved:65536,peak:1},
+  Phase{bytes:65536,mbps:math.inf(1),reserved:65536,peak:1},
+  Phase{bytes:65536,mbps:-1.0,reserved:65536,peak:1},
+  Phase{bytes:65536,mbps:1.0,reserved:1,peak:1},
+  Phase{bytes:65536,mbps:1.0,reserved:65536,peak:3},
+  Phase{bytes:65536,mbps:1.0,reserved:65536,peak:1,failed:3}] {
+  if _:=validate_totals(bad,good,2,0,[f64(1)]) { assert false } else { assert err.msg()=='E_INVALID_RESULT' }
+ }
+ if _:=validate_totals(good,good,2,131071,[f64(1)]) { assert false }
+ if _:=validate_totals(good,good,2,0,[math.nan()]) { assert false }
+ if _:=validate_totals(good,good,2,0,[math.inf(1)]) { assert false }
+ huge:=Phase{bytes:1,mbps:1.0,reserved:9223372036854775807,peak:1}
+ if _:=validate_totals(huge,good,2,0,[f64(1)]) { assert false } else { assert err.msg()=='E_ARITHMETIC' }
 }

@@ -44,6 +44,7 @@ jobs:
           compiler="$(find "$RUNNER_TEMP/v-tool" -type f -name v -print -quit)"
           test -n "$compiler"
           chmod +x "$compiler"
+          python cfspeed_v/tools/repair_pinned_gc.py "$compiler"
           dirname "$compiler" >> "$GITHUB_PATH"
       - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
       - run: python -m pip install jsonschema
@@ -68,15 +69,14 @@ jobs:
           python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
       - name: Native address and undefined behavior sanitizer candidate
         run: |
-          ignorelist="$GITHUB_WORKSPACE/cfspeed_v/tests/fixtures/ubsan-ignorelist.txt"
-          # Verify the GC-only exception does not disable function-type diagnostics in our source.
-          clang -fsanitize=address,undefined -fsanitize-ignorelist="$ignorelist" cfspeed_v/tests/fixtures/sanitizer_probe.c -o dist/v-sanitizer-probe
+          # No vendor ignorelist: the pinned default callback was repaired before compilation.
+          clang -fsanitize=address,undefined cfspeed_v/tests/fixtures/sanitizer_probe.c -o dist/v-sanitizer-probe
           if UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 dist/v-sanitizer-probe >dist/v-sanitizer-probe.log 2>&1; then
             echo 'Sanitizer negative control unexpectedly succeeded' >&2
             exit 1
           fi
           grep -F 'incorrect function type' dist/v-sanitizer-probe.log
-          v -prod -g -keepc -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer -fsanitize-ignorelist=$ignorelist" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          v -prod -g -keepc -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
           # Boehm upstream explicitly disables ASan fake stacks; conservative GC cannot scan them reliably.
           # Keep the production-GC test blocking and separately exercise fake stacks without GC.
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
@@ -125,6 +125,7 @@ jobs:
           compiler="$(find "$RUNNER_TEMP/v-tool" -type f -name v -print -quit)"
           test -n "$compiler"
           chmod +x "$compiler"
+          python cfspeed_v/tools/repair_pinned_gc.py "$compiler"
           dirname "$compiler" >> "$GITHUB_PATH"
       - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
       - run: python -m pip install jsonschema
@@ -149,15 +150,14 @@ jobs:
           python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
       - name: Native address and undefined behavior sanitizer candidate
         run: |
-          ignorelist="$GITHUB_WORKSPACE/cfspeed_v/tests/fixtures/ubsan-ignorelist.txt"
-          # Verify the GC-only exception does not disable function-type diagnostics in our source.
-          clang -fsanitize=address,undefined -fsanitize-ignorelist="$ignorelist" cfspeed_v/tests/fixtures/sanitizer_probe.c -o dist/v-sanitizer-probe
+          # No vendor ignorelist: the pinned default callback was repaired before compilation.
+          clang -fsanitize=address,undefined cfspeed_v/tests/fixtures/sanitizer_probe.c -o dist/v-sanitizer-probe
           if UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 dist/v-sanitizer-probe >dist/v-sanitizer-probe.log 2>&1; then
             echo 'Sanitizer negative control unexpectedly succeeded' >&2
             exit 1
           fi
           grep -F 'incorrect function type' dist/v-sanitizer-probe.log
-          v -prod -g -keepc -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer -fsanitize-ignorelist=$ignorelist" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          v -prod -g -keepc -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
           # Boehm upstream explicitly disables ASan fake stacks; conservative GC cannot scan them reliably.
           # Keep the production-GC test blocking and separately exercise fake stacks without GC.
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize

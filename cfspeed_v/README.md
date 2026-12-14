@@ -46,7 +46,7 @@ Ubuntu CI additionally queries Canonical's published OSV source-package advisori
 
 Private workspace creation uses `mkdtemp` directly; random upload setup uses a separately owned `posix_spawn` child with bounded polling, cancellation and exit/file validation. Sanitizer CI instruments the production build configuration.
 
-Sanitizer coverage exception: the pinned V runtime's bundled Boehm GC has an observed function-pointer mismatch in `gc.c`. CI excludes only function-type instrumentation for that vendor source file; all other checks remain enabled, with a negative control verifying that application-side function-type errors still fail. This does not repair the upstream runtime or establish leak safety. See the readiness evidence for disposition.
+Pinned V runtime repair: the default warning callback passed an incompatible integer width to Boehm GC. After verifying the compiler archive, CI applies `tools/repair_pinned_gc.py` to its dedicated V extraction and uses the correct native callback ABI. Run `python cfspeed_v/tools/repair_pinned_gc.py /path/to/dedicated/v/v` before reproducing the pinned build; do not patch a shared compiler installation. The candidate removes the vendor sanitizer ignorelist. Upstream's public custom warning callback API is not changed; upstream fix and final verification remain outstanding.
 
 Transfer workers use integer child PID ownership and bounded direct argv spawning, avoiding nullable V process handles. The sanitizer gate continues to instrument application code.
 
