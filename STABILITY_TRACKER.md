@@ -1,6 +1,6 @@
 # Per-port stability evidence tracker
 
-Retroactive owner requirement: all 30 ports must meet the same diagnostic contract and three-pass review, including previously merged/original implementations. Candidate/previous test results are not stable approval. Every row remains blocked until all evidence is recorded.
+Retroactive owner requirement: all 30 ports must meet the same diagnostic contract and three-pass review, including all previously merged implementations. Candidate/previous test results are not stable approval. Every row remains blocked until all evidence is recorded.
 
 | Port | Resource fixture | Fatal diagnostic fixture | Warning/output fault tests | Three-pass review | Stable |
 |---|---|---|---|---|---|

@@ -88,7 +88,7 @@ The connected GitHub interface rejected Dependabot/code-scanning/secret-scanning
 - [ ] Review all raw CI logs, repeat flaky tests, and verify intended supported OSes before claiming those platforms.
 - [ ] Document unsupported capabilities and stable API/CLI expectations. Promote a port only after evidence is recorded.
 
-Keep experimental/beta labels until the evidence exists. A supported capability matrix can honestly exclude unsupported protocols; stable does not mean every optional feature is implemented. No binary-release work until the release gate is satisfied.
+Do not claim stable status until the evidence exists. A supported capability matrix can honestly exclude unsupported protocols; stable does not mean every optional feature is implemented. No binary-release work until the release gate is satisfied.
 
 ## First hardening CI follow-up
 
@@ -114,7 +114,7 @@ Next batch targets JavaScript, Rust and C# (including all six .NET targets): val
 
 Do not promote any port yet. Continue with proxy/TLS proof, deadline/cancellation and abnormal termination, remaining ports' resource bounds, lockfiles/runtime inventory and cross-platform verification. Legacy .NET compatibility is not a maintained-security claim.
 
-## Original SDK conformance follow-up (stacked on #12)
+## Go and Python SDK conformance follow-up (stacked on #12)
 
 Go and Python now run the same resource gates as Node, Rust and C#. Go adds response caps and safe discovery identifiers, exposes shared CLI flags while preserving legacy durations, --size and defaults; Python filters discovery fields and checks cancellation after latency and before discovery. Go's old colo-failure fixture is corrected to respect the requested size. The shared test permits the existing Python unknown sentinel but still rejects all untrusted discovery values. All changes require CI verification. Not a stable promotion: proxy/TLS proof, early upload acknowledgement, strict Python network cancellation and remaining ports still require work.
 
@@ -134,7 +134,7 @@ Owner requirement: triple-check all 30 implementations, including their SDKs, CL
 - [ ] **Pass 2 — Adversarial dynamic testing:** exercise boundary values around each limit, malformed and oversized inputs, repeated runs, high concurrency, disconnects, cancellation, timeout, partial I/O, failed allocation/spawn and abnormal termination. Measure resource retention after cleanup (heap/RSS, sockets, file descriptors, threads, child processes and temp files). Use appropriate language-native fuzzers, sanitizers, race detectors, leak detectors and static analysis; document unsupported tools and substitute evidence. Verify injection test strings stay data and cannot trigger unintended commands, requests, files or terminal effects.
 - [ ] **Pass 3 — Independent verification:** re-review the corrected code and test assumptions separately from the initial implementation, rerun relevant regression/stress tests from a clean checkout, inspect raw CI logs and compare resource behavior. Record commit SHA, runtime/platform, tools, tests, results, unresolved findings and explicit limitations for each port. Reopen the gate when relevant code changes.
 
-All confirmed high-risk issues must be fixed and regression-tested before promotion. A green CI badge alone is not proof of leak-free or injection-free behavior. Do not claim exhaustive absence of defects, and do not waive unresolved checks by removing experimental labels.
+All confirmed high-risk issues must be fixed and regression-tested before promotion. A green CI badge alone is not proof of leak-free or injection-free behavior. Do not claim exhaustive absence of defects, and do not waive unresolved checks by changing status labels.
 
 PowerShell #15 CI follow-up: the discovery regex source edit accidentally expanded JavaScript replacement-string special tokens, duplicating the script tail and producing a PowerShell ParserError before any network request. Rebuild the affected section literally, verify the single scheduler and cleanup block, and add an explicit PowerShell AST parse check in CI before the unchanged integration suite. This is an editing defect, not a verified transport failure. Revalidation required.
 
