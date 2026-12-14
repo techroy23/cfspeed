@@ -77,3 +77,7 @@ Each non-proxy item requires implementation and tests or explicit owner-approved
 | Pending | — | — | — | Not verified in this documentation PR | — |
 
 Reopen affected gates after relevant changes. A green smoke test alone is not stable approval.
+
+## Active review — first candidate
+
+Static review identified missing bare-byte size parsing, unchecked aggregate byte addition, malformed numeric transport results, elapsed-time validation and unstructured fatal errors. First candidate addresses these boundaries; compile and regression evidence pending. Process reaping, cancellation, complete diagnostic coverage, feature parity and resource budgets remain open. No checklist gate is marked complete.

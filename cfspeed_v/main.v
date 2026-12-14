@@ -72,7 +72,7 @@ fn size_arg(raw string) !int {
  n := strconv.parse_int(s[..i],10,64)!
  unit := s[i..].trim_space().to_upper()
  f := match unit {
- 'B' { i64(1) }
+ '', 'B' { i64(1) }
  'KB' { i64(1000) }
  'MB' { i64(1000000) }
  'GB' { i64(1000000000) }
@@ -85,7 +85,7 @@ fn size_arg(raw string) !int {
  return int(n*f)
 }
 fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job {
- if t<=0 { return error('Deadline') }
+ if t<=0 { return error('E_INVALID_CONFIG') }
  prefix := o.workdir+'/r'+id.str()
  stats := prefix+'.stats'
  body := prefix+'.body'
@@ -118,9 +118,10 @@ fn (j Job) collect(code int) !Reply {
  s := os.read_file(j.stats)!.trim_space().split(' ')
  if s.len!=4 { return error('HTTP failure') }
  c := strconv.atoi(s[0])!
- if c<200 || c>=300 { return error('HTTP failure') }
+ if c<200 || c>=300 { return error('E_TRANSPORT') }
  b := strconv.parse_int(s[if j.mode=='up' {2} else {1}],10,64)!
  l := strconv.atof64(s[3])!*1000
+ if b<0 || !(l>=0 && l<=86401000) { return error('E_RESPONSE_INVALID') }
  tr := if j.mode=='trace' { os.read_file(j.body)! } else { '' }
  return Reply{bytes:b,lat:l,trace:tr}
 }
@@ -161,6 +162,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
       if deadline-now()>0.002 { result.failed++ }
       continue
      }
+     if reply.bytes>9223372036854775807-result.bytes { return error('E_ARITHMETIC') }
      result.bytes+=reply.bytes
      slots[i].dispose()
      running[i]=false
@@ -201,7 +203,10 @@ fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
   time.sleep(time.millisecond)
  }
  if result.bytes<=0 { return error('Zero bytes') }
- result.mbps=f64(result.bytes)*8/(now()-start)/1e6
+ elapsed:=now()-start
+ if !(elapsed>0 && elapsed<=86401000) { return error('E_INVALID_RESULT') }
+ result.mbps=f64(result.bytes)*8/elapsed/1e6
+ if !(result.mbps>=0 && result.mbps<=1.7976931348623157e308) { return error('E_INVALID_RESULT') }
  result.loaded=median(values)
  return result
 }
@@ -259,5 +264,16 @@ fn run() ! {
  else { println('Download: '+d.mbps.str()+' Mbps\nUpload: '+u.mbps.str()+' Mbps\nLatency: '+m.str()+' ms') }
 }
 fn main() {
- run() or { eprintln('Speed test failed (check options and connectivity; explicit proxy is unsupported)');exit(1) }
+ run() or {
+  code:=match err.msg() {
+   'E_ARITHMETIC' { 'E_ARITHMETIC' }
+   'E_INVALID_RESULT' { 'E_INVALID_RESULT' }
+   'Invalid options','Invalid URL','Missing option','Unsupported option','Invalid size' { 'E_INVALID_CONFIG' }
+   'Temporary directory failure','Random failure' { 'E_RESOURCE' }
+   'Zero bytes','No probes','HTTP failure','E_TRANSPORT' { 'E_TRANSPORT' }
+   else { 'E_UNEXPECTED' }
+  }
+  eprintln('cfspeed ERROR '+code+' port=v phase=run reason=operation_failed')
+  exit(1)
+ }
 }
