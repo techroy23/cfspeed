@@ -375,7 +375,7 @@ fn run() ! {
    if l.starts_with('loc=') { server=l[4..].trim_space() }
   }
  }
- if colo.len!=3 || !colo.bytes().all(it>=65 && it<=90) || server.len!=2 || !server.bytes().all(it>=65 && it<=90) {
+ if (colo.len<3 || colo.len>4) || !colo.bytes().all(it>=65 && it<=90) || server.len!=2 || !server.bytes().all(it>=65 && it<=90) {
   colo=''
   server='unknown'
   eprintln('cfspeed WARN W_DISCOVERY_INVALID port=v phase=discovery reason=invalid_or_missing_identifier')
