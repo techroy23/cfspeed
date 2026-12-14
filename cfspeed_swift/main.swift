@@ -22,35 +22,75 @@ final class Box<T>:@unchecked Sendable {
  func read()->T{lock.lock();defer{lock.unlock()};return value}
  func update(_ f:(inout T)->Void){lock.lock();defer{lock.unlock()};f(&value)}
 }
-final class NoRedirect:NSObject,URLSessionTaskDelegate,@unchecked Sendable {
+struct ResponseData {var count=0;var data=Data()}
+final class PendingResponse:@unchecked Sendable {
+ let cap:Int,collect:Bool,head:Bool
+ let done=DispatchSemaphore(value:0)
+ let result=Box<Result<ResponseData,Error>?>(nil)
+ // The session delegate queue is serial. No worker accesses these fields.
+ var response=ResponseData(),expected:Int64 = -1,accepted=false
+ init(cap:Int,collect:Bool,head:Bool){self.cap=cap;self.collect=collect;self.head=head}
+ func complete(_ value:Result<ResponseData,Error>){
+  result.update{if $0==nil{$0=value;done.signal()}}
+ }
+}
+final class StreamingDelegate:NSObject,URLSessionDataDelegate,@unchecked Sendable {
+ let pending=Box([Int:PendingResponse]())
+ func register(_ task:URLSessionTask,_ state:PendingResponse){pending.update{$0[task.taskIdentifier]=state}}
+ func remove(_ task:URLSessionTask)->PendingResponse?{
+  var state:PendingResponse?;pending.update{state=$0.removeValue(forKey:task.taskIdentifier)};return state
+ }
  func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping (URLRequest?)->Void){completionHandler(nil)}
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping (URLSession.ResponseDisposition)->Void){
+  guard let state=pending.read()[dataTask.taskIdentifier] else{completionHandler(.cancel);return}
+  guard let h=response as? HTTPURLResponse,(200...299).contains(h.statusCode) else{state.complete(.failure(SpeedError.http));completionHandler(.cancel);return}
+  state.expected=state.head ? 0 : response.expectedContentLength
+  if state.expected>Int64(state.cap){state.complete(.failure(SpeedError.http));completionHandler(.cancel);return}
+  state.accepted=true;completionHandler(.allow)
+ }
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){
+  guard let state=pending.read()[dataTask.taskIdentifier] else{dataTask.cancel();return}
+  guard data.count<=state.cap-state.response.count else{state.complete(.failure(SpeedError.http));dataTask.cancel();return}
+  state.response.count+=data.count
+  if state.collect{state.response.data.append(data)}
+ }
+ func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){
+  guard let state=remove(task) else{return}
+  if let error=error{state.complete(.failure(error))}
+  else if !state.accepted || (state.expected>=0 && state.expected != Int64(state.response.count)){state.complete(.failure(SpeedError.http))}
+  else{state.complete(.success(state.response))}
+ }
+}
+func validTrace(_ s:String)->Bool {
+ let b=s.utf8
+ return !b.isEmpty && b.count<=64 && b.allSatisfy{($0>=65 && $0<=90)||($0>=97 && $0<=122)||($0>=48 && $0<=57)||[45,46,95].contains($0)}
 }
 final class SpeedClient:@unchecked Sendable {
- let o:Options;let session:URLSession
+ let o:Options;let session:URLSession;let transport:StreamingDelegate
  init(_ options:Options)throws{
   var v=options;v.parallel=min(64,max(1,v.parallel))
-  guard v.duration.isFinite,v.timeout.isFinite,v.duration>0,v.timeout>0,v.duration<=86400,v.timeout<=86400,(1...10000).contains(v.samples),
+  guard v.duration.isFinite,v.timeout.isFinite,v.duration>0,v.timeout>0,v.duration<=86400,v.timeout<=86400,(1...10000).contains(v.samples),v.up>0,v.up<=256*1048576,v.down>0,v.down<=Int(Int32.max),
    let url=URLComponents(string:v.base),let scheme=url.scheme,["http","https"].contains(scheme),url.host != nil,url.user==nil,url.password==nil,url.query==nil,url.fragment==nil else{throw SpeedError.invalid}
   while v.base.hasSuffix("/"){v.base.removeLast()};o=v
   let cfg=URLSessionConfiguration.ephemeral;cfg.connectionProxyDictionary=[:];cfg.httpMaximumConnectionsPerHost=v.parallel+2;cfg.timeoutIntervalForRequest=v.timeout;cfg.timeoutIntervalForResource=v.timeout
-  session=URLSession(configuration:cfg,delegate:NoRedirect(),delegateQueue:nil)
+  let delegate=StreamingDelegate();transport=delegate
+  let queue=OperationQueue();queue.maxConcurrentOperationCount=1
+  session=URLSession(configuration:cfg,delegate:delegate,delegateQueue:queue)
  }
  deinit{session.invalidateAndCancel()}
- private func request(_ path:String,_ method:String,_ limit:Double,_ payload:Data?=nil)throws->Data{
+ private func request(_ path:String,_ method:String,_ limit:Double,_ payload:Data?=nil)throws->ResponseData{
   guard limit>0,let url=URL(string:o.base+path) else{throw SpeedError.deadline}
   var req=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:limit)
   req.httpMethod=method;req.setValue("identity",forHTTPHeaderField:"Accept-Encoding");req.setValue("cfspeed/1.0",forHTTPHeaderField:"User-Agent")
   if let p=payload{req.httpBody=p;req.setValue("application/octet-stream",forHTTPHeaderField:"Content-Type")}
-  let sem=DispatchSemaphore(value:0),result=Box<Result<Data,Error>?>(nil)
-  let task=session.dataTask(with:req){data,response,error in
-   result.update{r in
-    if let e=error{r = .failure(e)}
-    else if let h=response as? HTTPURLResponse,(200...299).contains(h.statusCode){r = .success(data ?? Data())}
-    else{r = .failure(SpeedError.http)}
-   };sem.signal()
-  };task.resume()
-  if sem.wait(timeout:.now()+limit) == .timedOut{task.cancel();sem.wait();throw SpeedError.deadline}
-  guard let r=result.read() else{throw SpeedError.http};return try r.get()
+  let collect=path=="/cdn-cgi/trace",cap=method=="GET" && !collect ? o.down : 65536
+  let state=PendingResponse(cap:cap,collect:collect,head:method=="HEAD")
+  let task=session.dataTask(with:req)
+  transport.register(task,state);task.resume()
+  defer{_ = transport.remove(task)}
+  if state.done.wait(timeout:.now()+limit) == .timedOut{task.cancel();throw SpeedError.deadline}
+  guard let r=state.result.read() else{throw SpeedError.http}
+  return try r.get()
  }
  private func probe(_ t:Double)throws->Double{let start=now();_ = try request("/__down?bytes=0","HEAD",t);return (now()-start)*1000}
  private struct Phase{let bytes:Int64;let mbps:Double;let loaded:Double;let failed:Int}
@@ -75,8 +115,8 @@ final class SpeedClient:@unchecked Sendable {
  }
  func run()throws->[String:Any]{
   let stamp=ISO8601DateFormatter().string(from:Date());var colo="",server="unknown"
-  if let d=try? request("/cdn-cgi/trace","GET",o.timeout),d.count<=65536,let s=String(data:d,encoding:.utf8){
-   for l in s.split(whereSeparator:\.isNewline){if l.hasPrefix("colo="){colo=String(l.dropFirst(5)).trimmingCharacters(in:.whitespaces)};if l.hasPrefix("loc="){server=String(l.dropFirst(4)).trimmingCharacters(in:.whitespaces)}}
+  if let d=try? request("/cdn-cgi/trace","GET",o.timeout),let s=String(data:d.data,encoding:.utf8){
+   for l in s.split(separator:"\n"){if l.hasPrefix("colo="){let v=String(l.dropFirst(5)).trimmingCharacters(in:.whitespacesAndNewlines);if validTrace(v){colo=v}};if l.hasPrefix("loc="){let v=String(l.dropFirst(4)).trimmingCharacters(in:.whitespacesAndNewlines);if validTrace(v){server=v}}}
   }
   let idle=(0..<o.samples).compactMap{_ in try? probe(o.timeout)};guard !idle.isEmpty else{throw SpeedError.noBytes}
   let m=median(idle),j=median(idle.map{abs($0-m)}),d=try phase(false),u=try phase(true)
