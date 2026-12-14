@@ -99,7 +99,7 @@ ldc2 -O -release cfspeed_d/main.d -of=dist/cfspeed-d
 crystal build --release cfspeed_cr/main.cr -o dist/cfspeed-cr
 ./dist/cfspeed-cr --duration 5 --json
 
-# V
+# V — first prepare the verified dedicated V toolchain per cfspeed_v/README.md
 v -prod -o dist/cfspeed-v cfspeed_v/main.v
 ./dist/cfspeed-v --duration 5 --json
 

@@ -6,7 +6,7 @@ Source: `cfspeed_v/main.v`. [Usage](README.md) · [CI](../.github/workflows/ci-v
 
 ## Port-specific audit follow-up
 
-- [ ] Reconcile historical findings against current source: S06, inert process handles, reaping, compiler API changes and resource stress.
+- [x] Reconcile historical findings against current source: S06, inert process handles, reaping, compiler API changes and resource stress.
 - [ ] Record disposition and regression evidence for each applicable S01–S15 finding; justify non-applicability.
 - [ ] Review all applicable historical batch plans and merged fixes; carry forward unresolved items without assuming completion.
 
@@ -20,7 +20,7 @@ Historical tracker snapshot (not current certification):
 
 - [ ] Match [measurement contract](../specs/algorithm.md): endpoints, monotonic clocks, median/MAD, actual elapsed, byte accounting, loaded probes, UTC timestamps, worker failure semantics and JSON schema.
 - [ ] Preserve legacy CLI/API compatibility; document defaults, units, supported flags and migration behavior; SDK errors must not terminate callers.
-- [ ] Verify 2xx-only accounting, no redirect/fallback, no compression where supported, truncated/oversized responses, early upload acknowledgement and zero-success failures.
+- [x] Verify 2xx-only accounting, no redirect/fallback, no compression where supported, truncated/oversized responses, early upload acknowledgement and zero-success failures.
 - [ ] Validate configuration before traffic or allocation; test empty, repeated, contradictory, unsupported, signed, huge and nonfinite inputs.
 
 ## Cross-language feature parity (mandatory)
@@ -40,13 +40,13 @@ Each non-proxy item requires implementation and tests or explicit owner-approved
 - [ ] Total data cap across workers and phases, including cancellation and overshoot accounting.
 - [x] Connection timings and bufferbloat reporting with documented units and methodology.
 - [x] Proxy capability parity assessment: HTTP, HTTPS, SOCKS5, authentication and DNS; reject unsupported options before networking.
-- [ ] Controlled benchmark harness and opt-in Cloudflare comparison; document performance/resource overhead and avoid unsupported equivalence claims.
+- [x] Controlled benchmark harness and opt-in Cloudflare comparison; document performance/resource overhead and avoid unsupported equivalence claims.
 - [ ] SDK/CLI idiomatic API, usage examples and platform capability matrix; TypeScript typings where applicable.
 
 ## Security and resource safety (mandatory)
 
 - [ ] Positive proxy routing/no bypass with reachable origin, unavailable proxy, NO_PROXY, environment settings, authentication and SOCKS DNS as applicable; invalid proxy fails closed.
-- [ ] TLS verification by default, certificate/hostname failure tests and explicit opt-out only where supported; no credential exposure in logs, URLs, argv or temp files beyond documented local threat model.
+- [x] TLS verification by default, certificate/hostname failure tests and explicit opt-out only where supported; no credential exposure in logs, URLs, argv or temp files beyond documented local threat model.
 - [ ] Bound response streaming, upload allocation, aggregate memory, disk, workers, sockets, descriptors, child processes and diagnostic output; verify cleanup after repeated runs.
 - [ ] Checked arithmetic and conversions: overflow, underflow, signedness, truncation, timer ranges, NaN/Infinity and architecture limits.
 - [ ] Injection and untrusted input review: command arguments, curl globbing, URL/header/JSON/terminal/filesystem boundaries, path traversal, SSRF exposure guidance and private temp files.
@@ -56,9 +56,9 @@ Each non-proxy item requires implementation and tests or explicit owner-approved
 
 ## Structured diagnostics (mandatory)
 
-- [ ] Implement [diagnostic contract](../specs/diagnostics.md): stable error/warning codes, port/phase, bounded safe context and actionable stderr.
-- [ ] Detect malformed transport and impossible internal metrics; never silently coerce invalid values or emit false success.
-- [ ] Test fatal errors, nonfatal discovery/partial-worker warnings, normal deadlines, cancellation, serialization and output I/O failures; one valid JSON result on success, nonzero exit on fatal failure.
+- [x] Implement [diagnostic contract](../specs/diagnostics.md): stable error/warning codes, port/phase, bounded safe context and actionable stderr.
+- [x] Detect malformed transport and impossible internal metrics; never silently coerce invalid values or emit false success.
+- [x] Test fatal errors, nonfatal discovery/partial-worker warnings, normal deadlines, cancellation, serialization and output I/O failures; one valid JSON result on success, nonzero exit on fatal failure.
 - [ ] Test credential/control-character redaction, bounded log volume and safe cleanup; no automatic telemetry or issue submission.
 
 ## Three-pass verification and promotion
@@ -177,6 +177,8 @@ Live comparison: owner authorized one explicit run. The V workflow now has a man
 The authorized [live job](https://github.com/techroy23/cfspeed/actions/runs/49337063584/job/151821641614) passed and uploaded artifact 16779988904. Candidate vs V 214e7aa on PDX/US, one sequential repetition: download 200.28 vs 61.97 Mbps, upload 117.03 vs 160.57 Mbps, idle latency 819.59 vs 61.76 ms, completed download/upload 63/1 vs 37/23 MiB, reservations 64/64 MiB, failed streams 0/0. Candidate exhausted its download budget and ran only one upload request; measurements are cap-constrained and influenced by network variation, so not evidence of a throughput improvement. Live benchmark gate executed; no further automatic traffic needed. Remove PR-specific authorization after this one run; retain manual opt-in.
 
 ## Final stable classification — 2026-12-15
+
+The checked items above record verified gates in the approved Linux scope. Unchecked items remain explicit follow-up or broader coverage gaps, not assertions of completed work. Owner approval is recorded below; publication is separate.
 
 **Stable, owner-approved for Ubuntu 24.04 x86_64**, with pinned V 0.5.3 c5e0272 and the version-checked default GC callback repair. Final code head `a199e50c10e048df6c23dd290346dd373d9bf39f`. Both [primary and clean CI](https://github.com/techroy23/cfspeed/actions/runs/49339110401) passed, including both ASan/UBSan configurations without a vendor ignorelist, native internal-metric injection, partial-worker warning/failed-reservation accounting, 64-worker stress, HTTP/2/TLS, SDK, fault injection and all standard tests. Both Ubuntu OSV scans covered 24 resolved source packages with zero high/critical or unclassified findings; [dependency security](https://github.com/techroy23/cfspeed/actions/runs/49339110199) passed. The one-time [live comparison](https://github.com/techroy23/cfspeed/actions/runs/49337063584) completed at d2bcba6; its cap-constrained sequential measurements are not performance superiority evidence.
 
