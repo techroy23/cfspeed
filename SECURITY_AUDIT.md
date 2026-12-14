@@ -151,3 +151,7 @@ Candidate fixes from source pass: overflow-safe callback multiplication and subt
 - [ ] Verify GitHub bug-report instructions and documented limitations; do not automatically upload telemetry. See [diagnostic contract](specs/diagnostics.md) and [bug report template](.github/ISSUE_TEMPLATE/bug_report.md).
 
 Implementation remains pending per port. This gate supplements the mandatory three-pass edge-case review.
+
+## Java/PHP resource and fatal diagnostic rollout
+
+Candidate: Java bounded Flow response subscriber (also bounds trace completion by request deadline), PHP bounded libcurl callback and checked configuration, upload ceilings, safer proxy validation, discovery filtering, checked aggregate counters and final result invariants. Add stable redacted fatal codes/phase and output write checks. Shared opt-in diagnostic fixture checks invalid proxy credentials, oversized and truncated response failures, no success stdout, bounded ASCII stderr, stable codes and no endpoint/credential disclosure. Optional nonfatal warning diagnostics, synthetic internal metric faults, output I/O regression tests, broader cleanup tests and independent three-pass review remain open. No promotion until verified.

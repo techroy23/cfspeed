@@ -103,7 +103,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             return
         self.reply(503 if self.server.fail else 200,b"x"*65537 if self.server.resource_mode=="oversized-upload-response" else b"ok")
 
-def check(command, resource_gates=False):
+def check(command, resource_gates=False, diagnostic_gates=False):
     server = StrictFixtureServer(("127.0.0.1",0),Fixture)
     thread = threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
@@ -172,6 +172,29 @@ def check(command, resource_gates=False):
                 assert all(result[k]>0 and result[k]%65536==0 for k in ("download_bytes","upload_bytes")),(mode,result)
             server.resource_mode=None
             print("Resource safety regression checks passed:",command)
+
+        if diagnostic_gates:
+            def diagnostic(p, codes, phase):
+                assert p.returncode==1 and not p.stdout.strip(),(p.returncode,p.stdout,p.stderr)
+                lines=p.stderr.strip().splitlines()
+                assert len(lines)==1 and len(lines[0])<=512,lines
+                assert lines[0].startswith("cfspeed ERROR "),lines
+                assert any(" "+code+" " in lines[0] for code in codes),lines
+                assert "phase="+phase in lines[0],lines
+                assert all(32<=ord(c)<127 for c in lines[0]),lines
+                assert "redact-test-secret" not in p.stderr and "127.0.0.1" not in p.stderr,lines
+            before=server.requests
+            bad=subprocess.run(command+args+["--proxy","http://redact-test-secret@127.0.0.1:1/?invalid=1"],cwd=ROOT,capture_output=True,text=True,timeout=40)
+            diagnostic(bad,["E_INVALID_CONFIG"],"config")
+            assert server.requests==before
+            for mode,phase,codes in (("oversized-download","download",["E_RESPONSE_LIMIT"]),
+                                     ("truncated-download","download",["E_RESPONSE_INVALID","E_TRANSPORT"]),
+                                     ("oversized-upload-response","upload",["E_RESPONSE_LIMIT"])):
+                server.resource_mode=mode
+                bad=subprocess.run(command+args,cwd=ROOT,capture_output=True,text=True,timeout=40)
+                diagnostic(bad,codes,phase)
+            server.resource_mode=None
+            print("Fatal diagnostic regression checks passed:",command)
     finally:
         server.shutdown()
         server.server_close()
@@ -183,7 +206,8 @@ def check(command, resource_gates=False):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--resource-gates",action="store_true")
+    p.add_argument("--diagnostic-gates",action="store_true")
     p.add_argument("command",nargs=argparse.REMAINDER)
     options=p.parse_args()
     args=options.command
-    check(args[1:] if args and args[0]=="--" else args,options.resource_gates)
+    check(args[1:] if args and args[0]=="--" else args,options.resource_gates,options.diagnostic_gates)
