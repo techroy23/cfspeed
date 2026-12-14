@@ -54,4 +54,6 @@ On Ubuntu 24.04, install current security updates before use. V CI refreshes kno
 
 Sanitizer CI uses two blocking variants: the normal production GC with ASan fake stacks disabled per Boehm upstream compatibility guidance, and a short GC-free ASan/UBSan test with stack-use-after-return enabled and no GC exception list. Both retain heap/other UB checks; neither establishes leak clearance. Normal production builds continue using the default V GC.
 
-Live comparison can be explicitly requested with the V CI manual `live_benchmark` input, using the pinned previously green V baseline. Ordinary CI does not contact Cloudflare for benchmarking; PR #35 has a one-time owner-approved commit-subject opt-in. This is a V regression comparison, not cross-language performance certification. Both executions must obey their 64 MiB reserved payload cap.
+Live comparison can be explicitly requested with the V CI manual `live_benchmark` input, using the pinned previously green V baseline. Ordinary CI does not contact Cloudflare for benchmarking; the one-time PR #35 opt-in has completed and been removed. This is a V regression comparison, not cross-language performance certification. Both executions must obey their 64 MiB reserved payload cap.
+
+The one authorized live benchmark completed in CI run 49337063584. Both versions respected their 64 MiB reservations, with zero failed workers. The candidate used almost the entire budget during download, so upload and download results are not a fair performance ranking; see readiness log. The manual opt-in remains available.

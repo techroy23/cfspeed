@@ -189,8 +189,8 @@ jobs:
           path: dist/cfspeed-v
 
   opt-in-live-benchmark:
-    # The one-time PR marker below is explicitly owner-authorized; future PRs require manual dispatch.
-    if: (github.event_name == 'workflow_dispatch' && inputs.live_benchmark) || (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.event.pull_request.number == 35 && github.event.pull_request.head.repo.full_name == github.repository)
+    # One-time PR comparison completed; future runs require explicit manual opt-in.
+    if: github.event_name == 'workflow_dispatch' && inputs.live_benchmark
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -198,20 +198,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Check explicit network opt-in
-        id: optin
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          MANUAL_OPTIN: ${{ inputs.live_benchmark }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [[ "$EVENT_NAME" == workflow_dispatch && "$MANUAL_OPTIN" == true ]] || [[ "$EVENT_NAME" == pull_request && "$(git show -s --format=%s "$PR_HEAD")" == 'v: opt in to one capped live comparison on PR 35' ]]; then
-            echo 'enabled=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'enabled=false' >> "$GITHUB_OUTPUT"
-          fi
       - name: Refresh vulnerable Ubuntu runtime packages on the disposable runner
-        if: steps.optin.outputs.enabled == 'true'
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade libc6 libc-bin libc6-dev libc-dev-bin curl libcurl4t64 openssl libssl3t64 libssl-dev libsasl2-2 libsasl2-modules libzstd1 libnghttp2-14
@@ -222,7 +209,6 @@ jobs:
             dpkg --compare-versions "$installed" ge "$minimum" || { echo "$package $installed is below required $minimum" >&2; exit 1; }
           done
       - name: Install pinned V compiler
-        if: steps.optin.outputs.enabled == 'true'
         run: |
           curl --fail --silent --show-error --location --retry 3 https://github.com/vlang/v/releases/download/weekly.2026.50/v_linux.zip -o "$RUNNER_TEMP/v.zip"
           echo "4d0a715a2aaf048249138f030771e550102efe4525cb259ef71e5e2c3b7cad29  $RUNNER_TEMP/v.zip" | sha256sum -c -
@@ -232,23 +218,20 @@ jobs:
           chmod +x "$compiler"
           python cfspeed_v/tools/repair_pinned_gc.py "$compiler"
           dirname "$compiler" >> "$GITHUB_PATH"
-      - if: steps.optin.outputs.enabled == 'true'
-        run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
+      - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
 
       - uses: actions/checkout@v7
-        if: steps.optin.outputs.enabled == 'true'
         with:
           ref: 214e7aa6f5af1422531a90528464e5fc2963deff
           path: v-live-reference
           persist-credentials: false
       - name: Compare capped candidate and previous V baseline
-        if: steps.optin.outputs.enabled == 'true'
         run: |
           v -prod -o "$GITHUB_WORKSPACE/dist/cfspeed-v-reference" v-live-reference/cfspeed_v/main.v
           python cfspeed_v/benchmarks/benchmark_live.py dist/cfspeed-v --reference dist/cfspeed-v-reference --reference-label v-214e7aa --allow-network --repetitions 1 | tee dist/v-live-comparison.jsonl
         shell: bash
       - uses: actions/upload-artifact@v7
-        if: always() && steps.optin.outputs.enabled == 'true' && hashFiles('dist/v-live-comparison.jsonl') != ''
+        if: always() && hashFiles('dist/v-live-comparison.jsonl') != ''
         with:
           name: cfspeed-v-live-comparison
           path: dist/v-live-comparison.jsonl

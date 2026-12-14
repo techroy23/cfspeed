@@ -20,9 +20,11 @@ if "V 0.5.3 c5e0272" not in version:
 root = compiler.parent / "vlib" / "builtin"
 v = root / "builtin_nix.c.v"
 c = root / "gc_boehm_helpers.c"
+binding = root / "builtin_d_gcboehm.c.v"
 original = "gc_set_warn_proc(internal_gc_warn_proc_none)"
 replacement = "C.v_cfspeed_gc_silence_warn_proc()"
-decl = "fn C.v_cfspeed_gc_silence_warn_proc()"
+decl = "@[c_extern]\nfn C.v_cfspeed_gc_silence_warn_proc()"
+binding_anchor = "fn C.v_gc_get_warn_proc() voidptr"
 c_anchor = "void v_gc_set_warn_proc(GC_warn_proc cb) { GC_set_warn_proc(cb); }"
 c_replacement = c_anchor + """
 /* cfspeed pinned-runtime repair: exact native callback type. */
@@ -33,11 +35,13 @@ void v_cfspeed_gc_silence_warn_proc(void) {
     GC_set_warn_proc(v_cfspeed_gc_silent_warn);
 }
 """
-vs, cs = v.read_text(), c.read_text()
-if vs.count(replacement) == 1 and vs.count(decl) == 1 and cs.count(c_replacement) == 1:
+vs, cs, bs = v.read_text(), c.read_text(), binding.read_text()
+if vs.count(replacement) == 1 and bs.count(decl) == 1 and cs.count(c_replacement) == 1:
     print("Pinned GC warning callback already repaired")
-elif vs.count(original) == 1 and cs.count(c_anchor) == 1 and replacement not in vs and c_replacement not in cs:
-    v.write_text(vs.replace(original, replacement) + "\n" + decl + "\n")
+elif (vs.count(original) == 1 and cs.count(c_anchor) == 1 and bs.count(binding_anchor) == 1
+      and replacement not in vs and c_replacement not in cs and decl not in bs):
+    v.write_text(vs.replace(original, replacement))
+    binding.write_text(bs.replace(binding_anchor, decl + "\n\n" + binding_anchor))
     c.write_text(cs.replace(c_anchor, c_replacement))
     print("Repaired pinned V default GC warning callback using exact C ABI")
 else:
