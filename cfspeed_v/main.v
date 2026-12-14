@@ -214,11 +214,22 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64) !P
  mut result:=Phase{}
  mut limit:=if o.adaptive {1} else {o.parallel}
  mut next_growth:=start+0.5
+ mut window_bytes:=i64(0)
+ mut previous_bytes:=i64(0)
+ mut previous_failed:=0
  cost:=i64(if upload {o.up} else {o.down})
  for {
   check_cancel()!
-  if o.adaptive && now()>=next_growth && limit<o.parallel {
-   limit++
+  if o.adaptive && now()>=next_growth {
+   completed:=result.bytes-window_bytes
+   if result.failed>previous_failed || (previous_bytes>0 && completed<previous_bytes/2) {
+    limit=if limit>1 {limit-1} else {1}
+   } else if completed>0 && limit<o.parallel {
+    limit++
+   }
+   previous_bytes=completed
+   window_bytes=result.bytes
+   previous_failed=result.failed
    next_growth=now()+0.5
   }
   mut active:=0
@@ -336,7 +347,24 @@ fn run() ! {
  o.workdir=tmp.output.trim_space()
  defer { os.rmdir_all(o.workdir) or {} }
  payload:=o.workdir+'/upload'
- if os.system_args(['dd','if=/dev/urandom','of='+payload,'bs=64K','count='+o.up.str(),'iflag=count_bytes,fullblock','status=none'])!=0 { return error('Random failure') }
+ mut generator:=os.new_process('/usr/bin/dd')
+ generator.set_args(['if=/dev/urandom','of='+payload,'bs=64K','count='+o.up.str(),'iflag=count_bytes,fullblock','status=none'])
+ generator.run()
+ if generator.pid<=0 { generator.close(); return error('E_RESOURCE') }
+ for generator.is_alive() {
+  if C.cfspeed_cancelled()!=0 {
+   generator.signal_kill()
+   generator.wait()
+   generator.close()
+   return error('E_CANCELLED')
+  }
+  time.sleep(time.millisecond)
+ }
+ generator.wait()
+ generator_code:=generator.code
+ generator.close()
+ check_cancel()!
+ if generator_code!=0 || os.file_size(payload)!=u64(o.up) { return error('Random failure') }
  stamp:=time.utc().format_rfc3339()
  mut colo:=''
  mut server:='unknown'
@@ -346,6 +374,11 @@ fn run() ! {
    if l.starts_with('colo=') { colo=l[5..].trim_space() }
    if l.starts_with('loc=') { server=l[4..].trim_space() }
   }
+ }
+ if colo.len!=3 || !colo.bytes().all(it>=65 && it<=90) || server.len!=2 || !server.bytes().all(it>=65 && it<=90) {
+  colo=''
+  server='unknown'
+  eprintln('cfspeed WARN W_DISCOVERY_INVALID port=v phase=discovery reason=invalid_or_missing_identifier')
  }
  mut idle:=[]f64{}
  mut dns:=[]f64{}
@@ -365,6 +398,7 @@ fn run() ! {
  d:=phase(o,false,payload,mut seq,if o.data_cap>0 {o.data_cap-i64(o.up)} else {i64(0)})!
  u:=phase(o,true,payload,mut seq,if o.data_cap>0 {o.data_cap-d.reserved} else {i64(0)})!
  check_cancel()!
+ if d.failed+u.failed>0 { eprintln('cfspeed WARN W_PARTIAL_WORKERS port=v phase=transfer count='+(d.failed+u.failed).str()) }
  r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed,dns_ms:median(dns),connect_ms:median(connect),tls_ms:median(tls),ttfb_ms:median(ttfb),http_version:protocol,download_bufferbloat_ms:if d.loaded>0 {math.max(0,d.loaded-m)} else {0},upload_bufferbloat_ms:if u.loaded>0 {math.max(0,u.loaded-m)} else {0},reserved_payload_bytes:d.reserved+u.reserved,download_peak_streams:d.peak,upload_peak_streams:u.peak}
  if o.output_json { println(json2.encode(r, escape_unicode: true)) }
  else { println('Download: '+d.mbps.str()+' Mbps\nUpload: '+u.mbps.str()+' Mbps\nLatency: '+m.str()+' ms') }
