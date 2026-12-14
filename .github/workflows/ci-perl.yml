@@ -1,0 +1,29 @@
+name: CI / perl
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_pl/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-perl.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_pl/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-perl.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  perl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: perl -c cfspeed_pl/main.pl
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- perl cfspeed_pl/main.pl

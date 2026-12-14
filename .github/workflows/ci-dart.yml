@@ -1,0 +1,37 @@
+name: CI / dart
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_dart/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-dart.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_dart/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-dart.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart --version && dart analyze cfspeed_dart
+      - run: mkdir -p dist && dart compile exe cfspeed_dart/main.dart -o dist/cfspeed-dart
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-dart
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-dart-linux
+          path: dist/cfspeed-dart

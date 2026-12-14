@@ -1,0 +1,30 @@
+name: CI / r
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_r/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-r.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_r/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-r.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  r:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends r-base-core r-cran-jsonlite curl
+      - run: Rscript --vanilla -e 'invisible(parse(file="cfspeed_r/main.R"))'
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- Rscript --vanilla cfspeed_r/main.R
