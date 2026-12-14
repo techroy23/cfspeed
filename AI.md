@@ -4,6 +4,8 @@ Read [specs/algorithm.md](specs/algorithm.md) and [PROJECT.md](PROJECT.md) befor
 
 ## GitHub Actions maintenance
 
+Pin Linux CI runners to `ubuntu-24.04` instead of `ubuntu-latest` to avoid unexpected operating-system upgrades. Retain explicit legacy compatibility exceptions (currently .NET 6/7 on `ubuntu-22.04`) unless the owner approves changing those targets.
+
 Use the latest stable upstream major tag for every action, verified against official releases and action metadata. Do not confuse action versions with language/compiler versions; retain the tested language matrix unless intentionally changing it. Check raw job logs as well as conclusions, including expected disconnect counts, unexpected exceptions and deprecation warnings. Dependabot checks Actions updates weekly; review and test its PRs before merging. If the newest upstream action still uses a deprecated runner runtime, document the limitation rather than inventing a newer tag or suppressing warnings.
 
 The expansion target is now 30 independent languages; keep new ports experimental until verified. Do not use wrappers around another cfspeed implementation. Document subprocess transport overhead and continue compatibility, transport correctness and benchmark work alongside new ports. Kotlin and Swift use the documented Ubuntu runner tools; Dart and Ruby setup actions follow the stable-major update policy.
