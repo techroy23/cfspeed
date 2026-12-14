@@ -31,3 +31,14 @@ fn test_more_size_boundaries() {
   if _:=size_arg(input) { assert false,input }
  }
 }
+
+fn test_empty_worker_slots_are_inert() {
+ mut slots := [65]Job{}
+ mut stopped := [64]u8{}
+ for i in 0..65 { assert slots[i].pid==0 }
+ for i in 0..64 { assert stopped[i]==0 }
+ slots[64].dispose()
+ assert slots[64].pid==0
+ stopped[63]=1
+ assert stopped[63]==1 && stopped[62]==0
+}

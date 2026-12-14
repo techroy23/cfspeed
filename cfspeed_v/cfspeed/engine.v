@@ -17,6 +17,7 @@ fn C.cfspeed_payload_stop(int)
 fn C.cfspeed_payload_valid(&char, int) int
 fn C.cfspeed_curl_spawn(voidptr, int) int
 fn C.cfspeed_child_poll(int) int
+fn C.cfspeed_file_size(&char) i64
 fn check_cancel(cancelled fn () bool) ! {
  if cancelled() { return error('E_CANCELLED') }
 }
@@ -41,12 +42,11 @@ mut:
 struct Job {
 mut:
  pid int
- reaped bool
  stats string
  body string
  mode string
  deadline f64
- phase_limited bool
+ phase_limited int
  expected int
  protocol string
  bind_address string
@@ -158,28 +158,25 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int,cance
  pid:=C.cfspeed_curl_spawn(argv.data,argv.len)
  if pid<=0 { return error('E_RESOURCE') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
- return Job{pid:pid,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,phase_limited:phase_limited,expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
+ return Job{pid:pid,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,phase_limited:if phase_limited { 1 } else { 0 },expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
 }
 fn (mut j Job) dispose() {
- if j.pid>0 && !j.reaped {
+ if j.pid>0 {
   C.cfspeed_payload_stop(j.pid)
-  j.reaped=true
  }
  j.pid=0
  if j.stats!='' { os.rm(j.stats) or {} }
  if j.body!='' { os.rm(j.body) or {} }
 }
 fn (mut j Job) poll() int {
- if j.pid<=0 || j.reaped { return 127 }
+ if j.pid<=0 { return 127 }
  code:=C.cfspeed_child_poll(j.pid)
  if code!=-1 {
-  j.reaped=true
   j.pid=0
   return code
  }
  if now()>=j.deadline {
   C.cfspeed_payload_stop(j.pid)
-  j.reaped=true
   j.pid=0
   return 124
  }
@@ -190,7 +187,8 @@ fn (j Job) collect(code int) !Reply {
  if code==18 { return error('E_RESPONSE_INVALID') }
  if code==23 || code==26 || code==27 || code==127 { return error('E_RESOURCE') }
  if code!=0 { return error('E_TRANSPORT') }
- if os.file_size(j.stats)>1024 { return error('E_RESPONSE_INVALID') }
+ stats_size:=C.cfspeed_file_size(j.stats.str)
+ if stats_size<=0 || stats_size>1024 { return error('E_RESPONSE_INVALID') }
  s := os.read_file(j.stats)!.trim_space().split(' ')
  if s.len!=11 { return error('E_RESPONSE_INVALID') }
  c := strconv.atoi(s[0]) or { return error('E_RESPONSE_INVALID') }
@@ -202,7 +200,11 @@ fn (j Job) collect(code int) !Reply {
  l := (strconv.atof64(s[3]) or { return error('E_RESPONSE_INVALID') })*1000
  if b<0 || !(l>=0 && l<=86401000) { return error('E_RESPONSE_INVALID') }
  if j.expected>0 && b!=i64(j.expected) { return error('E_RESPONSE_INVALID') }
- if j.mode=='trace' && (down_bytes>65536 || os.file_size(j.body)>65536) { return error('E_RESPONSE_LIMIT') }
+ if j.mode=='trace' {
+  body_size:=C.cfspeed_file_size(j.body.str)
+  if down_bytes>65536 || body_size>65536 { return error('E_RESPONSE_LIMIT') }
+  if body_size<0 || body_size!=down_bytes { return error('E_RESPONSE_INVALID') }
+ }
  tr := if j.mode=='trace' { os.read_file(j.body)! } else { '' }
  dns:=(strconv.atof64(s[4]) or { return error('E_RESPONSE_INVALID') })*1000
  connect:=(strconv.atof64(s[5]) or { return error('E_RESPONSE_INVALID') })*1000
@@ -210,7 +212,6 @@ fn (j Job) collect(code int) !Reply {
  ttfb:=(strconv.atof64(s[7]) or { return error('E_RESPONSE_INVALID') })*1000
  for v in [dns,connect,tls,ttfb] { if !(v>=0 && v<=l+1) { return error('E_RESPONSE_INVALID') } }
  if s[8] !in ['1.0','1.1','2','3'] { return error('E_RESPONSE_INVALID') }
- if j.mode=='trace' && u64(down_bytes)!=os.file_size(j.body) { return error('E_RESPONSE_INVALID') }
  if j.protocol!='' && s[8]!=j.protocol { return error('E_RESPONSE_INVALID') }
  local_family:=C.cfspeed_ip_family(s[9].str)
  remote_family:=C.cfspeed_ip_family(s[10].str)
@@ -231,13 +232,13 @@ fn request(o Options,path string,mode string,t f64,id int,cancelled fn () bool) 
  return error('Deadline')
 }
 fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,cancelled fn () bool) !Phase {
- mut slots := []Job{cap:o.parallel+1}
- mut running := []bool{len:o.parallel+1}
- mut stopped := []bool{len:o.parallel}
- // Empty slots own no process; only running slots may be accessed.
- for _ in 0..(o.parallel+1) { slots << Job{} }
+ // Fixed capacity and explicit ownership: positive PID means a live, unreaped child.
+ // No parallel boolean arrays or pointer-backed slot lifecycle state.
+ if o.parallel<1 || o.parallel>64 { return error('Invalid options') }
+ mut slots := [65]Job{}
+ mut stopped := [64]u8{}
  defer {
-  for i in 0..slots.len { if running[i] { slots[i].dispose() } }
+  for i in 0..(o.parallel+1) { if slots[i].pid>0 { slots[i].dispose() } }
  }
  start:=now()
  deadline:=start+o.duration
@@ -267,25 +268,24 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
   }
   mut active:=0
   for i in 0..o.parallel {
-   if running[i] {
+   if slots[i].pid>0 {
     code:=slots[i].poll()
     if code!=-1 {
      reply:=slots[i].collect(code) or {
       if err.msg()=='E_RESOURCE' { return err }
       if err.msg()=='E_RESPONSE_LIMIT' || (err.msg()=='E_RESPONSE_INVALID' && failure!='E_RESPONSE_LIMIT') { failure=err.msg() }
+      phase_deadline:=slots[i].phase_limited==1
       slots[i].dispose()
-      running[i]=false
-      stopped[i]=true
-      if !((code==28 || code==124) && slots[i].phase_limited) { result.failed++ }
+      stopped[i]=1
+      if !((code==28 || code==124) && phase_deadline) { result.failed++ }
       continue
      }
      if reply.bytes>9223372036854775807-result.bytes { return error('E_ARITHMETIC') }
      result.bytes+=reply.bytes
      slots[i].dispose()
-     running[i]=false
     }
    }
-   if i<limit && !running[i] && !stopped[i] && deadline-now()>0.002 && (budget==0 || cost<=budget-result.reserved) {
+   if i<limit && slots[i].pid==0 && stopped[i]==0 && deadline-now()>0.002 && (budget==0 || cost<=budget-result.reserved) {
     sequence[0] = sequence[0]+1
     id:=sequence[0]
     nonce:=o.workdir.all_after_last('/')+'-'+id.str()
@@ -293,39 +293,34 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
     remaining:=deadline-now()
     slots[i]=start_job(o,path,if upload {'up'} else {'down'},math.min(o.timeout,remaining),payload,id,cancelled,remaining<=o.timeout) or {
      if err.msg()=='E_RESOURCE' { return err }
-     stopped[i]=true
+     if err.msg()=='E_CANCELLED' { return err }
+     stopped[i]=1
      if deadline-now()>0.002 { result.failed++ }
      continue
     }
     if cost>9223372036854775807-result.reserved { slots[i].dispose(); return error('E_ARITHMETIC') }
     result.reserved+=cost
-    running[i]=true
    }
-   if running[i] { active++ }
+   if slots[i].pid>0 { active++ }
   }
   if active>result.peak { result.peak=active }
   if active==0 {
-   if running[o.parallel] {
-    slots[o.parallel].dispose()
-    running[o.parallel]=false
-   }
+   if slots[o.parallel].pid>0 { slots[o.parallel].dispose() }
    break
   }
   pi:=o.parallel
-  if running[pi] {
+  if slots[pi].pid>0 {
    c:=slots[pi].poll()
    if c!=-1 {
     if r:=slots[pi].collect(c) { values<<r.lat }
     slots[pi].dispose()
-    running[pi]=false
    }
   }
-  if !running[pi] && now()>=next_probe && deadline-now()>0.002 {
+  if slots[pi].pid==0 && now()>=next_probe && deadline-now()>0.002 {
    next_probe=now()+0.5
    sequence[0] = sequence[0]+1
    if j:=start_job(o,'/__down?bytes=0','head',math.min(o.timeout,deadline-now()),'',sequence[0],cancelled,true) {
     slots[pi]=j
-    running[pi]=true
    }
   }
   time.sleep(time.millisecond)
