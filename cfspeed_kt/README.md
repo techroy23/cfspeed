@@ -1,4 +1,6 @@
 # Kotlin (experimental)
+
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
 JDK 21 and Kotlin compiler 2.x. No third-party runtime dependencies beyond Kotlin.
     kotlinc cfspeed_kt/Main.kt -include-runtime -d cfspeed-kotlin.jar
     java -jar cfspeed-kotlin.jar --duration 5 --json
