@@ -1,5 +1,7 @@
 # Contributor / AI guide
 
+**Current release status: V stable (owner-approved, scoped Ubuntu 24.04 x86_64); remaining 29 languages pending.** See [LANGUAGE_QUEUE.md](LANGUAGE_QUEUE.md) and [STABILITY_TRACKER.md](STABILITY_TRACKER.md).
+
 Read [specs/algorithm.md](specs/algorithm.md) and [PROJECT.md](PROJECT.md) before touching any port. Keep implementations independent and APIs idiomatic, with shared units, JSON keys, and behavior. Prefer standard libraries. Explicitly document capability gaps instead of pretending unsupported transports work. Test with loopback servers by default; real Cloudflare load tests are opt-in. Keep CLI stdout machine-readable in JSON mode; never log proxy credentials. Do not publish packages or merge changes automatically. Update tests and documentation alongside implementation changes.
 
 ## GitHub Actions maintenance
