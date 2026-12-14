@@ -19,3 +19,13 @@ Julia uses the latest verified setup-julia major (v3, Node24) with Julia 1.10 an
 ## Release-readiness policy
 
 Do not mark a port stable merely because smoke tests pass. Follow SECURITY_AUDIT.md. All confirmed high-risk defects must be closed, proxy and TLS tests must prove routing, malformed inputs must not initiate traffic, and memory/deadline/cancellation tests must pass. Maintain supported runtime versions. Review vulnerability scan results and dependency inventories; do not invent CVE assignments or silently suppress warnings. Do not build release binaries until this gate is passed.
+
+Owner-approved exception: C# legacy compatibility targets net6.0–net9.0 may remain in CI, with their EOL warnings retained and documented. Do not recommend them as security-maintained. net10.0 and net11.0 are maintained targets. Keep a single C# implementation and a separate matching-runtime CI job for every target.
+
+## Mandatory triple-check before stable promotion
+
+Apply the owner-requested [three-pass edge-case review](SECURITY_AUDIT.md#mandatory-three-pass-edge-case-review) to every port: independent source review, adversarial dynamic/resource testing, and separate verification after fixes. Explicitly check memory and other resource leaks, numeric underflow/overflow, injection, unsafe conversions, concurrency and cleanup. Record per-port evidence and limitations; keep this release gate open until verified. Do not treat three identical smoke runs as three reviews.
+
+## Unexpected values and diagnostic output
+
+Implement the shared [diagnostic contract](specs/diagnostics.md) in every port before stable promotion. Do not silently coerce impossible values to zero, accept malformed JSON, swallow unexpected exceptions or report success after an invalid measurement. Validate at boundaries and before serialization, distinguish expected deadlines from unexpected failures, preserve clean stdout, and report stable error codes with safe actionable context on stderr. Keep raw secrets, proxy URLs/credentials, untrusted bodies, stack traces and terminal control characters out of default diagnostics. Do not log from signal-unsafe contexts; clean up safely first. Add loopback negative tests and record results per port. The contract is a pending implementation gate, not evidence that all ports already support it.

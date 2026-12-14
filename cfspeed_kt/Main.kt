@@ -1,4 +1,6 @@
 import java.net.*
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.http.*
 import java.nio.ByteBuffer
 import java.security.SecureRandom
@@ -21,27 +23,53 @@ class SpeedClient(private val o:Options){
  private val nonce=AtomicLong()
  private val id=UUID.randomUUID().toString()
  init {
-  o.parallel=o.parallel.coerceIn(1,64);require(o.samples in 1..10000&&o.duration.isFinite()&&o.timeout.isFinite()&&o.duration>0&&o.timeout>0&&o.duration<=86400&&o.timeout<=86400)
+  o.parallel=o.parallel.coerceIn(1,64);require(o.samples in 1..10000&&o.duration.isFinite()&&o.timeout.isFinite()&&o.duration>0&&o.timeout>0&&o.duration<=86400&&o.timeout<=86400&&o.up in 1..(256*1048576)&&o.down>0)
   val uri=URI.create(o.base);require(uri.scheme in listOf("http","https")&&uri.host!=null&&uri.userInfo==null&&uri.query==null&&uri.fragment==null)
   o.base=o.base.trimEnd('/')
   val builder=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).followRedirects(HttpClient.Redirect.NEVER).connectTimeout(seconds(o.timeout))
   val proxy=o.proxy
-  if(proxy!=null){val p=URI.create(proxy);require(p.scheme=="http"&&p.host!=null&&p.port>0&&p.userInfo==null);builder.proxy(ProxySelector.of(InetSocketAddress(p.host,p.port)))}
+  if(proxy!=null){val p=URI.create(proxy);require(p.scheme=="http"&&p.host!=null&&p.port>0&&p.userInfo==null&&p.query==null&&p.fragment==null&&p.path in listOf("","/"));builder.proxy(ProxySelector.of(InetSocketAddress(p.host,p.port)))}
   else builder.proxy(object:ProxySelector(){override fun select(uri:URI):List<Proxy> = listOf(Proxy.NO_PROXY);override fun connectFailed(uri:URI,sa:SocketAddress,e:java.io.IOException){}})
   http=builder.build()
  }
  private fun req(path:String,method:String,data:ByteArray?,timeout:Double)=HttpRequest.newBuilder(URI.create(o.base+path)).timeout(seconds(timeout)).header("User-Agent","cfspeed/1.0").header("Accept-Encoding","identity").method(method,if(data==null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofByteArray(data)).build()
- private fun request(path:String,method:String,data:ByteArray?,timeout:Double):Long {
-  val bytes=AtomicLong()
-  val sub=object:Flow.Subscriber<List<ByteBuffer>>{
-   override fun onSubscribe(s:Flow.Subscription){s.request(Long.MAX_VALUE)}
-   override fun onNext(items:List<ByteBuffer>){for(b in items)bytes.addAndGet(b.remaining().toLong())}
-   override fun onError(t:Throwable){}
-   override fun onComplete(){}
+ private data class BodyResult(val count:Long,val trace:ByteArray?)
+ private fun receive(path:String,method:String,data:ByteArray?,timeout:Double,collect:Boolean=false):BodyResult {
+  val cap=if(method=="GET"&&!collect)o.down.toLong() else 65536L
+  val sub=object:HttpResponse.BodySubscriber<BodyResult>{
+   val completion=CompletableFuture<BodyResult>()
+   var subscription:Flow.Subscription?=null
+   var count=0L
+   val trace=if(collect)ByteArrayOutputStream() else null
+   override fun getBody():CompletionStage<BodyResult> = completion
+   override fun onSubscribe(s:Flow.Subscription){subscription=s;s.request(1)}
+   override fun onNext(items:List<ByteBuffer>){
+    try{
+     for(b in items){
+      val n=b.remaining()
+      if(n>cap-count)throw IOException("Response exceeds limit")
+      count+=n
+      if(trace!=null){val chunk=ByteArray(n);b.get(chunk);trace.write(chunk)}
+      else b.position(b.limit())
+     }
+     subscription?.request(1)
+    }catch(e:Exception){subscription?.cancel();completion.completeExceptionally(e)}
+   }
+   override fun onError(t:Throwable){completion.completeExceptionally(t)}
+   override fun onComplete(){completion.complete(BodyResult(count,trace?.toByteArray()))}
   }
-  val f=http.sendAsync(req(path,method,data,timeout),HttpResponse.BodyHandler<Void>{HttpResponse.BodySubscribers.fromSubscriber(sub)})
-  try{val r=f.get(max(1L,(timeout*1000).toLong()),TimeUnit.MILLISECONDS);require(r.statusCode() in 200..299);return data?.size?.toLong()?:bytes.get()}
-  finally{if(!f.isDone)f.cancel(true)}
+  val f=http.sendAsync(req(path,method,data,timeout),HttpResponse.BodyHandler<BodyResult>{sub})
+  try{
+   val r=f.get(max(1L,(timeout*1000).toLong()),TimeUnit.MILLISECONDS)
+   require(r.statusCode() in 200..299)
+   val length=r.headers().firstValueAsLong("Content-Length")
+   if(method!="HEAD"&&length.isPresent&&length.asLong!=r.body().count)throw IOException("Incomplete response")
+   return r.body()
+  }finally{if(!f.isDone)f.cancel(true)}
+ }
+ private fun request(path:String,method:String,data:ByteArray?,timeout:Double):Long {
+  val body=receive(path,method,data,timeout)
+  return data?.size?.toLong()?:body.count
  }
  private fun probe(timeout:Double):Double{val t=System.nanoTime();request("/__down?bytes=0","HEAD",null,timeout);return (System.nanoTime()-t)/1e6}
  private data class Phase(val bytes:Long,val speed:Double,val loaded:Double,val failed:Int)
@@ -57,7 +85,14 @@ class SpeedClient(private val o:Options){
  }
  fun run():Map<String,Any>{
   val stamp=Instant.now().toString();var colo="";var server="unknown"
-  try{val f=http.sendAsync(req("/cdn-cgi/trace","GET",null,o.timeout),HttpResponse.BodyHandlers.ofString());try{val r=f.get(max(1L,(o.timeout*1000).toLong()),TimeUnit.MILLISECONDS);if(r.statusCode() in 200..299)for(l in r.body().lines()){if(l.startsWith("colo="))colo=l.substring(5).trim();if(l.startsWith("loc="))server=l.substring(4).trim()}}finally{if(!f.isDone)f.cancel(true)}}catch(_:Exception){}
+  try{
+   val trace=receive("/cdn-cgi/trace","GET",null,o.timeout,true).trace
+   val valid=Regex("[A-Za-z0-9_.-]{1,64}")
+   if(trace!=null)for(l in trace.toString(Charsets.UTF_8).split('\n')){
+    if(l.startsWith("colo=")){val v=l.substring(5).trim();if(valid.matches(v))colo=v}
+    if(l.startsWith("loc=")){val v=l.substring(4).trim();if(valid.matches(v))server=v}
+   }
+  }catch(_:Exception){}
   val idle=(0 until o.samples).mapNotNull{try{probe(o.timeout)}catch(_:Exception){null}};require(idle.isNotEmpty());val m=median(idle);val j=median(idle.map{abs(it-m)});val d=phase(false);val u=phase(true)
   return linkedMapOf("download_mbps" to d.speed,"upload_mbps" to u.speed,"latency_ms" to m,"jitter_ms" to j,"loaded_latency_ms" to d.loaded,"upload_loaded_latency_ms" to u.loaded,"colo" to colo,"server" to server,"timestamp" to stamp,"download_bytes" to d.bytes,"upload_bytes" to u.bytes,"parallel_streams" to o.parallel,"failed_streams" to d.failed+u.failed)
  }

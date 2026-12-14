@@ -24,7 +24,7 @@ Or install: `go install github.com/techroy23/cfspeed/cfspeed_go/cmd/cfspeed@late
 | `--insecure` | false | Disable TLS verification |
 | `--json` | false | JSON output |
 
-The Go CLI takes Go duration strings (e.g. 5s), not bare numeric seconds. Alternate base URLs and separate upload/download sizes are SDK options.
+The Go CLI accepts both Go duration strings (e.g. 5s) and numeric seconds (e.g. 5). Use --base-url for an alternate endpoint; --download-size and --upload-size individually override the legacy --size. --http-timeout is an alias for --timeout. Existing defaults are retained.
 
 ## SDK
 
@@ -94,3 +94,5 @@ go build -o /dev/null ./cmd/cfspeed/
 Module path: `github.com/techroy23/cfspeed/cfspeed_go`.
 
 Security hardening candidate: upload payload limit 256 MiB, download request limit 2,147,483,647 bytes, durations and request timeouts at most 24 hours, latency probes 1–10,000. Invalid settings fail before traffic; redirects are rejected. No automatic discovery fallback. Jitter uses median absolute deviation. Go 1.22 remains the module language floor, not a supported security toolchain.
+
+Response safety: download bodies larger than the requested size and upload/discovery bodies larger than 64 KiB are rejected. Discovery ignores values that are not safe ASCII identifiers (1–64 characters). Existing HTTP/SOCKS proxy and early upload acknowledgement integration gates remain.

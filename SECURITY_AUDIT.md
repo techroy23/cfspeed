@@ -96,6 +96,62 @@ PR #8 initial run: 31/32 application jobs passed. The Go fixture TestColoEndpoin
 
 Rust audit follow-up: initial cargo-audit scanned 152 crate dependencies and emitted RUSTSEC-2026-0543 (chrono 0.4.46 is unmaintained), not a CVE. Replace the direct chrono dependency with time 0.3 and preserve RFC3339 UTC timestamps. Treat unmaintained dependency warnings as errors going forward. The cargo-audit installation itself also emitted yanked-version warnings for its locked dependencies; these concern the scanner toolchain, not necessarily cfspeed's resolved dependency graph. Review updated scan and lockfile before promotion. https://rustsec.org/advisories/RUSTSEC-2026-0543.html
 
+## .NET legacy compatibility exception
+
+The owner explicitly requests .NET 6–11 compatibility even for EOL versions. Retain .NET 6–9 as legacy compatibility targets with vendor-support warnings visible, not a resolution of S07 for those runtimes. Recommend supported .NET 10 LTS and .NET 11 STS. All six require conformance tests; security-maintained classification is limited to supported, patched runtimes after the release gate. HTTPS-to-proxy transport is unavailable on .NET 6/7 and rejected before network access. No release binary work in this change.
+
 ## Go security scan follow-up (2026-12-14)
 
 The upgraded govulncheck successfully ran and reported four symbol-level standard-library findings against the runner's cached Go 1.27.4: GO-2026-7052, GO-2026-7051, GO-2026-7049 and GO-2026-7038. All report Go 1.27.5 as the fixed release. Official release history: https://go.dev/doc/devel/release#go1.27.5 (2026-12-08). Pin both application and security workflows to the verified patched Go 1.27.5 toolchain, enable check-latest, and keep scanner failures blocking. Future security patches require updating both pins. Do not reuse artifacts built with the vulnerable toolchain for release. No advisory is ignored; rerun and review the scan before promotion.
+
+.NET 6/7 compatibility follow-up: Ubuntu 22.04 used system jsonschema 3.2.0, which lacks Draft202012Validator. Install managed Python 3.14 and jsonschema >=4.18,<5 in every .NET job and assert validator availability before running the same conformance checks. No legacy runtime warning suppression.
+
+## Second hardening batch: resource and response gates
+
+PR #8 merged after 35/35 jobs passed; PR #9 merged after 40/40 jobs passed. Go 1.27.5 scan reported no vulnerabilities, Rust scanned 146 crates without an advisory, and Python dependency scan found none (editable distribution skipped). Known warnings remain: Zig action Node 20, cargo-audit's own yanked lock dependencies and explicitly accepted EOL .NET targets. These results do not clear all native dependencies or ports.
+
+Next batch targets JavaScript, Rust and C# (including all six .NET targets): validate duration/timeout/sample/payload ceilings before networking; cap download body at requested size and upload/trace response at 64 KiB; discard oversized discovery rather than trusting a prefix; restrict discovery values to safe ASCII identifiers up to 64 characters. Rust uses shared immutable upload data via Arc and per-request readers rather than copying a full Vec per worker/request. Node measures elapsed before loaded-probe teardown and checks completed response/local write. C# loaded probe also handles IOException. Existing smoke tests retained; targeted resource gates test oversized/truncated downloads, oversized upload response, unsafe/oversized discovery and over-limit options without traffic. These are candidate changes until CI passes. Early successful upload acknowledgments remain unresolved: a local write completion does not prove peer consumption. Bounds are per run, not a whole-process memory guarantee.
+
+Do not promote any port yet. Continue with proxy/TLS proof, deadline/cancellation and abnormal termination, remaining ports' resource bounds, lockfiles/runtime inventory and cross-platform verification. Legacy .NET compatibility is not a maintained-security claim.
+
+## Original SDK conformance follow-up (stacked on #12)
+
+Go and Python now run the same resource gates as Node, Rust and C#. Go adds response caps and safe discovery identifiers, exposes shared CLI flags while preserving legacy durations, --size and defaults; Python filters discovery fields and checks cancellation after latency and before discovery. Go's old colo-failure fixture is corrected to respect the requested size. The shared test permits the existing Python unknown sentinel but still rejects all untrusted discovery values. All changes require CI verification. Not a stable promotion: proxy/TLS proof, early upload acknowledgement, strict Python network cancellation and remaining ports still require work.
+
+## Swift and Kotlin bounded transport follow-up
+
+Candidate changes: Swift replaces completion-handler full-body buffering with a serial URLSession data delegate and per-task bounded counters; only trace data is collected, response length is checked where known, and a timed-out worker cancels without an unbounded semaphore wait. Kotlin replaces unbounded trace ofString and unbounded response counting with a bounded Flow body subscriber and shared streaming path. Both enforce upload limits and safe discovery identifiers. Enable the same targeted resource fixture for these ports. These changes do not yet prove all cancellation/cleanup or proxy/TLS behavior. PowerShell buffering remains open and needs an independent async-streaming patch to preserve worker concurrency. Await CI before promotion.
+
+## PowerShell asynchronous response streaming follow-up
+
+Replace the original full-body SendAsync/ReadAsByteArrayAsync buffering path with an in-process compiled C# asynchronous helper using ResponseHeadersRead, bounded incremental reads, cancellation through body completion and deterministic disposal. Preserve the PowerShell worker-slot scheduler and loaded latency slot; no synchronous per-worker stream draining. Shared upload buffer is capped at 256 MiB. Reject oversized/truncated responses, sanitize discovery fields, validate proxy path/query/fragment and enable targeted resource gates. Add-Type uses the PowerShell runtime compiler and does not add a package dependency. Candidate until CI passes; throughput impact, process cancellation, early upload acknowledgement and proxy/TLS proof remain outstanding.
+
+## Mandatory three-pass edge-case review
+
+Owner requirement: triple-check all 30 implementations, including their SDKs, CLIs, helper processes and supported runtime/architecture combinations, before declaring stable. Record distinct evidence for each pass; three repetitions of the same smoke test are not sufficient.
+
+- [ ] **Pass 1 — Source review:** inspect allocation and ownership, object/socket/descriptor/thread/process lifetimes, error and cancellation paths; integer and floating-point arithmetic, signed/unsigned conversions, truncation, wraparound, counter accumulation, size multiplication, timer conversion, zero/negative/NaN/infinity and architecture-dependent limits; every untrusted input crossing a command, URL, header, filesystem, JSON/log/terminal or other interpreter boundary. Include race conditions, use-after-free, double-free, out-of-bounds access, deadlocks and path traversal where applicable.
+- [ ] **Pass 2 — Adversarial dynamic testing:** exercise boundary values around each limit, malformed and oversized inputs, repeated runs, high concurrency, disconnects, cancellation, timeout, partial I/O, failed allocation/spawn and abnormal termination. Measure resource retention after cleanup (heap/RSS, sockets, file descriptors, threads, child processes and temp files). Use appropriate language-native fuzzers, sanitizers, race detectors, leak detectors and static analysis; document unsupported tools and substitute evidence. Verify injection test strings stay data and cannot trigger unintended commands, requests, files or terminal effects.
+- [ ] **Pass 3 — Independent verification:** re-review the corrected code and test assumptions separately from the initial implementation, rerun relevant regression/stress tests from a clean checkout, inspect raw CI logs and compare resource behavior. Record commit SHA, runtime/platform, tools, tests, results, unresolved findings and explicit limitations for each port. Reopen the gate when relevant code changes.
+
+All confirmed high-risk issues must be fixed and regression-tested before promotion. A green CI badge alone is not proof of leak-free or injection-free behavior. Do not claim exhaustive absence of defects, and do not waive unresolved checks by removing experimental labels.
+
+PowerShell #15 CI follow-up: the discovery regex source edit accidentally expanded JavaScript replacement-string special tokens, duplicating the script tail and producing a PowerShell ParserError before any network request. Rebuild the affected section literally, verify the single scheduler and cleanup block, and add an explicit PowerShell AST parse check in CI before the unchanged integration suite. This is an editing defect, not a verified transport failure. Revalidation required.
+
+## C and C++ native resource hardening
+
+Candidate fixes from source pass: overflow-safe callback multiplication and subtraction, per-response caps, checked worker/aggregate byte counters, upload allocation ceiling, full endpoint/proxy URL validation, strict C++ numeric parsing, safe discovery values and checked libcurl option/results. C++ callback exceptions are contained within the C ABI; C header-list cleanup covers all setup failures. Enable targeted resource fixtures for both release-mode and ASan/UBSan builds, with leak detection and fail-fast behavior. This is partial pass 1 and planned pass 2 evidence, not a completed triple-check. Thread sanitizers, stress testing, early-upload accounting, positive proxy/TLS paths and independent verification remain open. No promotion before evidence.
+
+## Unexpected values, output and reportability gate
+
+- [ ] Validate configuration, parsed transport data, counters, elapsed times, worker results, discovery values and serialized result invariants in every port, including non-finite, negative, overflowing, inconsistent and missing values.
+- [ ] On fatal invalid results, return a controlled nonzero status, no success stdout, and bounded redacted stderr diagnostics with a stable code, phase and safe context; SDK callers receive a typed or structured error where practical. Preserve backward-compatible interfaces or document deliberate changes.
+- [ ] Distinguish expected timeouts at the phase deadline and optional discovery failure from unexpected transport/worker failures; surface degraded results without inventing successful bytes. Do not reject merely unusual but internally consistent high/low speeds.
+- [ ] Exercise malformed transport output, malformed/oversized metadata, invalid internal metrics, output serialization/I/O failures, mixed worker outcomes and diagnostic redaction. Test stdout/stderr separation and safe output in both JSON and human modes. Never weaken a test to hide an anomaly.
+- [ ] Verify GitHub bug-report instructions and documented limitations; do not automatically upload telemetry. See [diagnostic contract](specs/diagnostics.md) and [bug report template](.github/ISSUE_TEMPLATE/bug_report.md).
+
+Implementation remains pending per port. This gate supplements the mandatory three-pass edge-case review.
+
+## Java/PHP resource and fatal diagnostic rollout
+
+Candidate: Java bounded Flow response subscriber (also bounds trace completion by request deadline), PHP bounded libcurl callback and checked configuration, upload ceilings, safer proxy validation, discovery filtering, checked aggregate counters and final result invariants. Add stable redacted fatal codes/phase and output write checks. Shared opt-in diagnostic fixture checks invalid proxy credentials, oversized and truncated response failures, no success stdout, bounded ASCII stderr, stable codes and no endpoint/credential disclosure. Optional nonfatal warning diagnostics, synthetic internal metric faults, output I/O regression tests, broader cleanup tests and independent three-pass review remain open. No promotion until verified.

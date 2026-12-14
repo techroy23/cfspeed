@@ -19,8 +19,8 @@ export function parseSize(value) {
   if (!Number.isSafeInteger(n) || n < 1) throw new Error('Invalid size');
   return n;
 }
-const positive = (n, name, integer=false) => {
-  if (!Number.isFinite(n) || n <= 0 || (integer && !Number.isSafeInteger(n))) throw new Error('Invalid '+name);
+const positive = (n, name, integer=false, max=86400) => {
+  if (!Number.isFinite(n) || n <= 0 || n > max || (integer && !Number.isSafeInteger(n))) throw new Error('Invalid '+name);
   return n;
 };
 
@@ -33,11 +33,12 @@ export class Client {
     if (!Number.isSafeInteger(parallelStreams)) throw new Error('Invalid parallelStreams');
     this.parallel = Math.max(1,Math.min(64,parallelStreams));
     this.duration = positive(duration,'duration');
-    this.samples = positive(latencySamples,'latencySamples',true);
-    this.downloadSize = positive(downloadSize,'downloadSize',true);
-    this.uploadSize = positive(uploadSize,'uploadSize',true);
+    this.samples = positive(latencySamples,'latencySamples',true,10000);
+    this.downloadSize = positive(downloadSize,'downloadSize',true,2147483647);
+    this.uploadSize = positive(uploadSize,'uploadSize',true,256*1048576);
     this.timeout = positive(httpTimeout,'httpTimeout');
-    this.base = new URL(baseURL);
+    if(typeof baseURL!=='string'||/[\s\x00-\x1f\x7f]/.test(baseURL))throw new Error('Invalid baseURL');
+    try{this.base = new URL(baseURL);}catch{throw new Error('Invalid baseURL');}
     if (!['http:','https:'].includes(this.base.protocol) || this.base.username || this.base.password || this.base.search || this.base.hash) throw new Error('Invalid baseURL');
     this.base = this.base.href.replace(/\/$/,'');
     this.insecure = insecure === true;
@@ -56,6 +57,7 @@ export class Client {
       const transport = url.protocol === 'https:' ? https : http;
       const requestSignal = AbortSignal.any([AbortSignal.timeout(Math.ceil(this.timeout*1000)), ...(phaseSignal?[phaseSignal]:[])]);
       let count=0; const chunks=[];
+      const cap=collect||method!=='GET'?65536:this.downloadSize;
       const req = transport.request(url,{method,agent:agents[url.protocol],signal:requestSignal,headers:{
         'User-Agent':'cfspeed/1.0','Accept-Encoding':'identity',...(body?{'Content-Length':body.length,'Content-Type':'application/octet-stream'}:{})
       }},res => {
@@ -63,12 +65,13 @@ export class Client {
         if (res.statusCode < 200 || res.statusCode >= 300) { res.destroy(); reject(new Error('HTTP '+res.statusCode)); return; }
         res.on('data',chunk=>{
           count+=chunk.length;
-          if(collect) {
-            if(count>65536){res.destroy(new Error('Trace too large'));return;}
-            chunks.push(chunk);
-          }
+          if(count>cap){const e=new Error('Response exceeds limit');reject(e);res.destroy();return;}
+          if(collect) chunks.push(chunk);
         });
-        res.on('end',()=>resolve(collect?Buffer.concat(chunks).toString('utf8'):count));
+        res.on('end',()=>{
+          if(!res.complete||!req.writableFinished){reject(new Error('Incomplete HTTP transfer'));return;}
+          resolve(collect?Buffer.concat(chunks).toString('utf8'):count);
+        });
         res.on('aborted',()=>reject(new Error('Response aborted')));
       });
       req.on('error',reject);
@@ -90,6 +93,7 @@ export class Client {
           catch{if(phaseSignal.aborted)break;}
         }
       })();
+      let elapsed;
       try {
         await Promise.all(Array.from({length:this.parallel},async()=>{
           while(!phaseSignal.aborted && performance.now()<deadline){
@@ -99,17 +103,20 @@ export class Client {
             }catch{if(!phaseSignal.aborted)failures++;break;}
           }
         }));
+        elapsed=performance.now()-start;
       }finally{clearTimeout(timer);stop.abort();await loaded;}
       signal?.throwIfAborted();
       if(bytes===0)throw new Error((upload?'Upload':'Download')+' transferred zero successful bytes');
-      return {bytes,mbps:bytes*8/(performance.now()-start)/1000,loaded:median(latencies),failures};
+      return {bytes,mbps:bytes*8/elapsed/1000,loaded:median(latencies),failures};
     };
     try {
       try{
         const trace=await request('GET','/cdn-cgi/trace',undefined,signal,true);
         for(const line of trace.split(/\r?\n/)){
-          if(line.startsWith('colo='))result.colo=line.slice(5).trim();
-          if(line.startsWith('loc='))result.server=line.slice(4).trim();
+          const v=line.slice(line.indexOf('=')+1).trim();
+          if(!/^[A-Za-z0-9_.-]{1,64}$/.test(v))continue;
+          if(line.startsWith('colo='))result.colo=v;
+          if(line.startsWith('loc='))result.server=v;
         }
       }catch{signal?.throwIfAborted();}
       const idle=[];
