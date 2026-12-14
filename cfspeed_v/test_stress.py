@@ -17,7 +17,13 @@ binary, sdk = sys.argv[1:3]
 class StressServer(fixture.StrictFixtureServer):
     request_queue_size = 128
 
-server = StressServer(("127.0.0.1", 0), fixture.Fixture)
+class StressFixture(fixture.Fixture):
+    def do_GET(self):
+        if getattr(self.server, "slow", False) and self.path.startswith("/__down"):
+            time.sleep(0.15)
+        super().do_GET()
+
+server = StressServer(("127.0.0.1", 0), StressFixture)
 thread = threading.Thread(target=server.serve_forever, daemon=True)
 thread.start()
 base = f"http://127.0.0.1:{server.server_port}"
@@ -39,15 +45,18 @@ try:
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     p.stdout.close()
     try:
-        err = p.stderr.read()
-        assert p.wait(timeout=15) == 1 and "E_OUTPUT_WRITE port=v phase=output" in err, err
+        p.stdout = None
+        _, err = p.communicate(timeout=15)
+        assert p.returncode == 1 and "E_OUTPUT_WRITE port=v phase=output" in err, err
     finally:
         if p.poll() is None:
             p.kill()
             p.wait()
-        p.stderr.close()
+        if p.stderr:
+            p.stderr.close()
 
     # Sample child count, RSS and descriptors under high concurrency, then cancel.
+    server.slow = True
     stress = args + ["--parallel", "64", "--duration", "10", "--data-cap", "64MiB"]
     for sig in (signal.SIGINT, signal.SIGTERM):
         p = subprocess.Popen(stress, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -73,7 +82,7 @@ try:
             out, err = p.communicate(timeout=10)
             assert p.returncode == 1 and not out.strip() and "E_CANCELLED" in err, (p.returncode, out, err)
             assert all(not Path(f"/proc/{pid}").exists() for pid in observed), observed
-            assert peak > 0, "no children observed"
+            assert peak >= 2, "concurrent children were not observed"
             print("Sampled peak child count:", peak)
         finally:
             if p.poll() is None:

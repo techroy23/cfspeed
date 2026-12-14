@@ -26,3 +26,5 @@ TLS trust, hostname rejection and trusted HTTPS regression: `python cfspeed_v/te
 Import the local `cfspeed` module from a project with this `v.mod` as its module anchor. See [SDK example](examples/sdk_smoke.v). The SDK returns typed results or bounded errors without exiting the process or installing signal handlers. `measure_with_cancel(options, callback)` polls a nonblocking `fn () bool` callback; the caller owns synchronization. The CLI separately handles signals and stdout failures. The engine still uses curl and GNU coreutils, not a pure-V transport.
 
 CI adds offline HTTP/2 negotiation (Go standard library fixture), native V tests, SDK integration, output I/O errors and 64-worker cancellation stress. Runtime SPDX inventory is generated from actual Linux binaries and package owners, not a complete CVE scan. Stable promotion remains gated.
+
+The candidate CI job must pass before a separate clean-runner verification job repeats the full suite. Both produce scoped runtime dependency evidence; the artifacts do not establish advisory clearance.

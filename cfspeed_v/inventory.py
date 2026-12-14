@@ -45,11 +45,13 @@ for path in sorted(dependencies | {str(p) for p in executables[1:]}):
         owners[path] = ("unresolved:" + path, "NOASSERTION")
 digest = hashlib.sha256(binary.read_bytes()).hexdigest()
 packages = [{"name": "cfspeed-v", "SPDXID": "SPDXRef-App", "downloadLocation": "NOASSERTION", "filesAnalyzed": False,
+             "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION", "copyrightText": "NOASSERTION",
              "checksums": [{"algorithm": "SHA256", "checksumValue": digest}]}]
 relationships = [{"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-App"}]
 for i, (name, version) in enumerate(sorted(set(owners.values()))):
     sid = f"SPDXRef-Dependency-{i}"
-    packages.append({"name": name, "versionInfo": version, "SPDXID": sid, "downloadLocation": "NOASSERTION", "filesAnalyzed": False})
+    packages.append({"name": name, "versionInfo": version, "SPDXID": sid, "downloadLocation": "NOASSERTION", "filesAnalyzed": False,
+                     "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION", "copyrightText": "NOASSERTION"})
     relationships.append({"spdxElementId": "SPDXRef-App", "relationshipType": "DEPENDS_ON", "relatedSpdxElement": sid})
 sbom = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
         "name": "cfspeed-v-linux-runtime", "documentNamespace": f"https://github.com/techroy23/cfspeed/sbom/v/{digest}",
@@ -57,6 +59,8 @@ sbom = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-
         "packages": packages, "relationships": relationships}
 (destination / "runtime.spdx.json").write_text(json.dumps(sbom, indent=2) + "\n")
 (destination / "inventory.json").write_text(json.dumps({"tool_versions": tools, "resolved_libraries": owners,
+    "os_release": pathlib.Path("/etc/os-release").read_text(), "architecture": command("uname", "-m"),
+    "apt_package_policy": command("apt-cache", "policy", *sorted({name for name, _ in owners.values() if not name.startswith("unresolved:")})),
     "limitations": "ldd and dpkg inventory only; not a vulnerability scan or complete build/CI SBOM"}, indent=2) + "\n")
 (destination / "python-test-dependencies.txt").write_text(command("python", "-m", "pip", "freeze") + "\n")
 print("Runtime SPDX SBOM and compiler/test dependency inventory generated")

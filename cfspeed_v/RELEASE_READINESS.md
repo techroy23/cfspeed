@@ -95,3 +95,19 @@ The preceding head `ec352d9` passed [V CI](https://github.com/techroy23/cfspeed/
 Implemented shared native V SDK and CLI engine, caller-provided cancellation, checked stdout writes, HTTP/2 positive/downgrade fixture, native unit tests, SDK integration, sampled 64-worker cancellation/resource checks and resolved runtime SPDX inventory generation. These are candidate implementations, not passing results. The Go fixture is test-only and introduces no application dependency.
 
 Three-pass verification: (1) review source and historical S01–S15 dispositions; (2) execute adversarial resource/native/HTTP2/TLS/output tests and inspect measured evidence; (3) independently rebuild a clean checkout and rerun tests, inspect raw logs and resolved dependency advisories. Each pass requires actual evidence; no checklist gate is closed by the existence of a test. Current supported target remains Ubuntu Linux; forced termination, full dependency advisory review and SDK embedding across platforms remain limitations. Owner requests promotion, but mandatory evidence must be satisfied first.
+
+### Verification orchestration and source-review register
+
+Baseline `933ab2e`: [V CI](https://github.com/techroy23/cfspeed/actions/runs/49319584759) succeeded, including TLS positive/negative controls and benchmark. The new engine refactor invalidates promotion evidence until retested. V workflow now has a second clean runner dependent on the candidate job; both execute native tests, full loopback regressions, HTTP/2, SDK smoke, output failures, stress, and inventory generation. Raw logs and both inventory artifacts still require inspection. Separate clean CI is an independent environment, not independent human source review.
+
+| Historical item | Current source disposition | Outstanding verification |
+|---|---|---|
+| S01/S02/S10 | Proxy options unsupported, direct transport bypasses environment proxy; no proxy credentials accepted | Explicit environment proxy/no-bypass positive fixture |
+| S03/S04 | Bounded curl response size, private upload payload shared by children, capped upload allocation | Aggregate memory/disk/descriptor stress, disk-full/spawn failures |
+| S05/S06 | No redirects, explicit 2xx checks, globbing disabled, actual monotonic phase elapsed | Negative fixture and timing/byte evidence |
+| S07/S08 | V compiler artifact pinned and checksummed, resolved runtime package inventory and SPDX generated | Inspect inventory, OS advisories/backports and compiler supply chain; no complete CVE scan yet |
+| S09/S11/S12 | Local TLS, HTTP/2, deadlines, bounded cancellation and response-length validation tests | Slow headers/body, early ACK, DNS/spawn failures, full cleanup |
+| S13/S14 | Config and discovery validation, bounded diagnostics, native SDK error-return API | Fuzz/boundary and malformed transport coverage |
+| S15 | Scoped process slots, cooperative cleanup, private directories, sampled cancellation stress | Independent stress evidence, abnormal termination and allocator checks |
+
+Stable status is not asserted while these verification gaps remain. No package or release publication.
