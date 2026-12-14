@@ -1,4 +1,6 @@
 # PowerShell (experimental CLI)
+
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
 PowerShell 7.4+ with .NET HttpClient; no modules required.
     pwsh -NoProfile -File cfspeed_ps/cfspeed.ps1 --duration 5 --json
 Runs parallel asynchronous requests; response bodies are buffered in memory, so use modest payloads and concurrency. Explicit unauthenticated HTTP(S)/SOCKS5 proxy configuration is supported but untested. Windows testing and graceful interruption pending.
