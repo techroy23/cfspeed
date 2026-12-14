@@ -1,0 +1,32 @@
+name: CI / julia
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_jl/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-julia.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_jl/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-julia.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  julia:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.10'
+      - run: julia --startup-file=no --project=cfspeed_jl -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- julia --startup-file=no --project=cfspeed_jl cfspeed_jl/main.jl

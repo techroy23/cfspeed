@@ -1,0 +1,34 @@
+name: CI / d
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_d/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-d.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_d/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-d.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  d:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ldc curl
+      - run: ldc2 --version && mkdir -p dist && ldc2 -O -release cfspeed_d/main.d -of=dist/cfspeed-d
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-d
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-d-linux
+          path: dist/cfspeed-d

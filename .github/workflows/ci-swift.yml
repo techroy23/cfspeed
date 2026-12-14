@@ -1,0 +1,33 @@
+name: CI / swift
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_swift/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-swift.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_swift/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-swift.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  swift:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift --version && mkdir -p dist && swiftc -swift-version 5 -O cfspeed_swift/main.swift -o dist/cfspeed-swift
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py --resource-gates -- dist/cfspeed-swift
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-swift-linux
+          path: dist/cfspeed-swift

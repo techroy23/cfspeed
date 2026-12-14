@@ -1,0 +1,29 @@
+name: CI / erlang
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_erl/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-erlang.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_erl/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-erlang.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  erlang:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y erlang-base erlang-dev erlang-jiffy curl
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- env PATH=/usr/bin:/bin /usr/bin/escript cfspeed_erl/main.escript

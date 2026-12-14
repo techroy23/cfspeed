@@ -1,0 +1,32 @@
+name: CI / ruby
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_rb/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-ruby.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_rb/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-ruby.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ruby:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - run: ruby -c cfspeed_rb/cfspeed.rb
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- ruby cfspeed_rb/cfspeed.rb

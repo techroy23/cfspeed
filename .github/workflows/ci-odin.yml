@@ -1,0 +1,43 @@
+name: CI / odin
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_odin/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-odin.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_odin/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-odin.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  odin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned Odin compiler
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/odin-lang/Odin/releases/download/dev-2026-12/odin-linux-amd64-dev-2026-12.tar.gz -o "$RUNNER_TEMP/odin.tar.gz"
+          echo "ba6a84b22abf05827792352b859a573ddca5c25c7fd1743ca9194609b11fec01  $RUNNER_TEMP/odin.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/odin-tool"
+          tar -xzf "$RUNNER_TEMP/odin.tar.gz" -C "$RUNNER_TEMP/odin-tool"
+          compiler="$(find "$RUNNER_TEMP/odin-tool" -type f -name odin -print -quit)"
+          test -n "$compiler"
+          chmod +x "$compiler"
+          dirname "$compiler" >> "$GITHUB_PATH"
+      - run: odin version && mkdir -p dist && odin build cfspeed_odin -o:speed -out:dist/cfspeed-odin
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-odin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-odin-linux
+          path: dist/cfspeed-odin

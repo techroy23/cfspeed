@@ -1,0 +1,40 @@
+name: CI / python
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_py/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-python.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_py/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-python.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ./cfspeed_py pytest build jsonschema
+      - run: python -m pytest cfspeed_py/tests -q
+      - run: python tests/conformance/cli_test.py --resource-gates --diagnostic-gates -- python -m cfspeed.cli
+      - run: python -m build cfspeed_py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-python-${{ matrix.python }}
+          path: cfspeed_py/dist/

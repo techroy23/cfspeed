@@ -1,0 +1,42 @@
+name: CI / v
+on:
+  pull_request:
+    paths:
+      - 'cfspeed_v/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-v.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cfspeed_v/**'
+      - 'tests/**'
+      - 'specs/**'
+      - '.github/actions/**'
+      - '.github/workflows/ci-v.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  v:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pinned V compiler
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/vlang/v/releases/download/weekly.2026.50/v_linux.zip -o "$RUNNER_TEMP/v.zip"
+          echo "4d0a715a2aaf048249138f030771e550102efe4525cb259ef71e5e2c3b7cad29  $RUNNER_TEMP/v.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP/v-tool"
+          compiler="$(find "$RUNNER_TEMP/v-tool" -type f -name v -print -quit)"
+          test -n "$compiler"
+          chmod +x "$compiler"
+          dirname "$compiler" >> "$GITHUB_PATH"
+      - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-v-linux
+          path: dist/cfspeed-v
