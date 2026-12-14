@@ -53,6 +53,11 @@ MAX_PARALLEL = 64
 class CfspeedError(Exception):
     """Raised when a speed-test operation fails."""
 
+    def __init__(self, message: str, code: str = "E_TRANSPORT", phase: str = "run"):
+        super().__init__(message)
+        self.code = code
+        self.phase = phase
+
 
 class ProxyError(CfspeedError):
     """Raised when proxy configuration is invalid."""
@@ -190,6 +195,17 @@ class Result:
     failed_streams: int = 0
     _error: str | None = None
 
+    def validate(self) -> None:
+        import math
+        metrics = (self.download_mbps, self.upload_mbps, self.latency_ms, self.jitter_ms,
+                   self.loaded_latency_ms, self.upload_loaded_latency_ms)
+        if (any(not math.isfinite(v) or v < 0 for v in metrics)
+                or self.download_bytes <= 0 or self.upload_bytes <= 0
+                or not 1 <= self.parallel_streams <= 64
+                or not 0 <= self.failed_streams <= 2*self.parallel_streams
+                or not self.timestamp):
+            raise CfspeedError("invalid result", "E_INVALID_RESULT", "output")
+
     def json(self) -> str:
         """Return a JSON string of this result."""
         return json.dumps(
@@ -209,6 +225,7 @@ class Result:
                 "failed_streams": self.failed_streams,
             },
             indent=2,
+            allow_nan=False,
         )
 
     def _fmt_mbps(self, val: float) -> str:
@@ -370,12 +387,12 @@ def _request(
                     break
                 count += len(chunk)
                 if count > cap:
-                    raise CfspeedError("response exceeds limit")
+                    raise CfspeedError("response exceeds limit", "E_RESPONSE_LIMIT")
                 if collect:
                     chunks.append(chunk)
             expected = resp.headers.get('Content-Length')
             if method != 'HEAD' and expected is not None and not resp.headers.get('Transfer-Encoding') and count != int(expected):
-                raise CfspeedError('incomplete HTTP response')
+                raise CfspeedError('incomplete HTTP response', 'E_RESPONSE_INVALID')
             return resp.status, b"".join(chunks) if collect else count, dict(resp.headers)
     except urllib.error.HTTPError as exc:
         exc.close()
@@ -454,9 +471,9 @@ class Client:
                     and (timeout is None or 0 < timeout <= 86400)):
                 raise ValueError()
         except (ValueError, TypeError, OverflowError):
-            raise CfspeedError("invalid measurement options (upload limit 256 MiB)") from None
+            raise CfspeedError("invalid measurement options (upload limit 256 MiB)", "E_INVALID_CONFIG", "config") from None
         if self._cancel.is_set():
-            raise CfspeedError("test cancelled")
+            raise CfspeedError("test cancelled", "E_CANCELLED")
 
     @property
     def proxy_error(self) -> str | None:
@@ -523,9 +540,9 @@ class Client:
                 pass
 
         if self._cancel.is_set():
-            raise CfspeedError("test cancelled")
+            raise CfspeedError("test cancelled", "E_CANCELLED")
         if not samples:
-            raise CfspeedError("all latency probes failed")
+            raise CfspeedError("all latency probes failed", "E_TRANSPORT", "latency")
 
         median = _median(samples)
         mad = _mad(samples, median)
@@ -546,7 +563,8 @@ class Client:
             args=(self._opts, loaded_done, loaded_latencies, loaded_lock, deadline))
         bg.start()
 
-        def worker() -> tuple[int, int]:
+        phase = 'upload' if upload else 'download'
+        def worker() -> tuple[int, int, str | None]:
             total = 0
             while not self._cancel.is_set():
                 remaining = deadline-time.perf_counter()
@@ -561,9 +579,10 @@ class Client:
                         _, count, _ = _request(self._opts, "GET",
                             f"/__down?bytes={self._opts.download_payload}&nocache={nonce}", limit=remaining)
                         total += count
-                except CfspeedError:
-                    return total, int(not self._cancel.is_set() and deadline-time.perf_counter()>0.002)
-            return total, 0
+                except CfspeedError as e:
+                    failed = int(not self._cancel.is_set() and deadline-time.perf_counter()>0.002)
+                    return total, failed, e.code if failed else None
+            return total, 0, None
 
         try:
             with concurrent.futures.ThreadPoolExecutor(max_workers=self._opts.parallel_count) as pool:
@@ -574,10 +593,13 @@ class Client:
             loaded_done.set()
             bg.join()
         if self._cancel.is_set():
-            raise CfspeedError("test cancelled")
+            raise CfspeedError("test cancelled", "E_CANCELLED")
         total = sum(r[0] for r in results)
         if not total:
-            raise CfspeedError("zero successful transfer bytes")
+            code = next((r[2] for r in results if r[2]), "E_TRANSPORT")
+            raise CfspeedError("zero successful transfer bytes", code, phase)
+        if not __import__("math").isfinite(elapsed) or elapsed <= 0:
+            raise CfspeedError("invalid elapsed time", "E_INVALID_RESULT", phase)
         return total*8/elapsed/Mbit, _median(loaded_latencies), total, sum(r[1] for r in results)
 
     def run_download(self, timeout: float | None = None) -> tuple[float, float, int, int]:
@@ -631,6 +653,7 @@ class Client:
 
         res.parallel_streams = self._opts.parallel_count
         res.timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        res.validate()
         return res
 
 

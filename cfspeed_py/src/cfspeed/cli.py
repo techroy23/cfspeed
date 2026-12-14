@@ -11,8 +11,13 @@ from cfspeed import Client, parse_size
 from cfspeed.client import CfspeedError, DEFAULT_BASE_URL
 
 
+class SafeParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise ValueError('invalid configuration')
+
+
 def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
+    p = SafeParser(
         prog="cfspeed",
         description="Cloudflare speed test CLI — port of golang cfspeed",
     )
@@ -85,14 +90,18 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except ValueError:
+        print('cfspeed ERROR E_INVALID_CONFIG port=python phase=config', file=sys.stderr)
+        return 1
 
     # Parse sizes
     try:
         down_bytes = parse_size(args.download_size)
         up_bytes = parse_size(args.upload_size)
     except ValueError as e:
-        print(f"error: {e}", file=sys.stderr)
+        print("cfspeed ERROR E_INVALID_CONFIG port=python phase=config", file=sys.stderr)
         return 1
 
     # Build client
@@ -110,13 +119,13 @@ def main(argv: list[str] | None = None) -> int:
 
     # Check proxy error
     if client.proxy_error:
-        print(f"error: {client.proxy_error}", file=sys.stderr)
+        print("cfspeed ERROR E_INVALID_CONFIG port=python phase=config", file=sys.stderr)
         return 1
 
     # Set up signal handling for clean cancellation
     def _on_sigint(signum: int, frame: object) -> None:
         client.cancel()
-        print("\nInterrupted — shutting down...", file=sys.stderr)
+        # Report cancellation after the run has unwound.
 
     original_sigint = signal.signal(signal.SIGINT, _on_sigint)
 
@@ -127,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         elapsed = time.perf_counter() - t0
 
         if client.is_cancelled:
-            print("Test cancelled.", file=sys.stderr)
+            print("cfspeed ERROR E_CANCELLED port=python phase=run", file=sys.stderr)
             return 1
 
         if args.json:
@@ -137,9 +146,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\nTest completed in {elapsed:.1f}s")
     except CfspeedError as e:
         if client.is_cancelled:
-            print("Test cancelled.", file=sys.stderr)
+            print("cfspeed ERROR E_CANCELLED port=python phase=run", file=sys.stderr)
             return 1
-        print(f"error: {e}", file=sys.stderr)
+        print(f"cfspeed ERROR {e.code} port=python phase={e.phase}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError):
+        print("cfspeed ERROR E_UNEXPECTED port=python phase=run", file=sys.stderr)
+        return 1
+    except Exception:
+        print("cfspeed ERROR E_UNEXPECTED port=python phase=run", file=sys.stderr)
         return 1
     finally:
         signal.signal(signal.SIGINT, original_sigint)

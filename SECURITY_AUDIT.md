@@ -155,3 +155,7 @@ Implementation remains pending per port. This gate supplements the mandatory thr
 ## Java/PHP resource and fatal diagnostic rollout
 
 Candidate: Java bounded Flow response subscriber (also bounds trace completion by request deadline), PHP bounded libcurl callback and checked configuration, upload ceilings, safer proxy validation, discovery filtering, checked aggregate counters and final result invariants. Add stable redacted fatal codes/phase and output write checks. Shared opt-in diagnostic fixture checks invalid proxy credentials, oversized and truncated response failures, no success stdout, bounded ASCII stderr, stable codes and no endpoint/credential disclosure. Optional nonfatal warning diagnostics, synthetic internal metric faults, output I/O regression tests, broader cleanup tests and independent three-pass review remain open. No promotion until verified.
+
+## Retroactive diagnostic rollout: Go, Python and JavaScript
+
+Reopen previously hardened ports under the same diagnostic contract. Candidate changes add SDK final result validation, bounded safe CLI error codes and phases, response-limit classification and arithmetic guards where applicable, plus the shared fatal diagnostic test on all three ports. Java and PHP passed the new fatal fixture on #17 before its unrelated Haskell APT 403 failure. Other ports remain pending in STABILITY_TRACKER.md. Nonfatal warning diagnostics and output-I/O fault injection still open. No port has completed the mandatory three-pass review.
