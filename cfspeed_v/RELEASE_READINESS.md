@@ -1,6 +1,6 @@
 # V release readiness
 
-Status: **not approved for stable release**. Unchecked means evidence or implementation is outstanding, not necessarily absent. Historical audit observations are not assertions of current defects.
+Status: **CI-verified candidate (214e7aa); not approved for stable release**. Unchecked means evidence or implementation is outstanding, not necessarily absent. Historical audit observations are not assertions of current defects.
 
 Source: `cfspeed_v/main.v`. [Usage](README.md) · [CI](../.github/workflows/ci-v.yml) · [Audit](../SECURITY_AUDIT.md) · [Tracker](../STABILITY_TRACKER.md) · [Batch plans](../docs/release-readiness/README.md).
 
@@ -27,19 +27,19 @@ Historical tracker snapshot (not current certification):
 
 - [ ] Compare this port against the shared contract and all other implementations; implement the same or functionally equivalent measurement features, options, output fields, diagnostics and SDK capabilities where applicable. Keep APIs idiomatic; identical internal architecture is not required.
 - [ ] Maintain a capability comparison covering implemented, partial, unsupported and pending features; record equivalent behavior and regression evidence. Non-proxy gaps require implementation or explicit owner-approved deferral.
-- [ ] Assess HTTP, HTTPS-to-proxy, SOCKS5, authentication and proxy DNS individually. Proxy support is an owner-approved optional capability when safe implementation is not feasible; document the specific limitation and reason in the port README and capability comparison. No additional approval is required solely for this proxy exception.
-- [ ] For unsupported proxy options, verify clear rejection before networking, no silent direct fallback or environment bypass. For supported options, prove actual routing, TLS and credential safety. The proxy exception does not waive any security, resource or diagnostic gate.
+- [x] Assess HTTP, HTTPS-to-proxy, SOCKS5, authentication and proxy DNS individually. Proxy support is an owner-approved optional capability when safe implementation is not feasible; document the specific limitation and reason in the port README and capability comparison. No additional approval is required solely for this proxy exception.
+- [x] For unsupported proxy options, verify clear rejection before networking, no silent direct fallback or environment bypass. For supported options, prove actual routing, TLS and credential safety. The proxy exception does not waive any security, resource or diagnostic gate.
 
 ## Requested feature roadmap
 
 Each non-proxy item requires implementation and tests or explicit owner-approved deferral with documented capability limits. Proxy limitations follow the owner-approved exception above; do not silently advertise unsupported features.
 
 - [ ] IPv4/IPv6 selection and source-address binding, including DNS/address-family behavior.
-- [ ] HTTP protocol selection with capability validation and negotiated-protocol evidence.
-- [ ] Adaptive concurrency with bounded workers and deterministic shutdown.
+- [x] HTTP protocol selection with capability validation and negotiated-protocol evidence.
+- [x] Adaptive concurrency with bounded workers and deterministic shutdown.
 - [ ] Total data cap across workers and phases, including cancellation and overshoot accounting.
-- [ ] Connection timings and bufferbloat reporting with documented units and methodology.
-- [ ] Proxy capability parity assessment: HTTP, HTTPS, SOCKS5, authentication and DNS; reject unsupported options before networking.
+- [x] Connection timings and bufferbloat reporting with documented units and methodology.
+- [x] Proxy capability parity assessment: HTTP, HTTPS, SOCKS5, authentication and DNS; reject unsupported options before networking.
 - [ ] Controlled benchmark harness and opt-in Cloudflare comparison; document performance/resource overhead and avoid unsupported equivalence claims.
 - [ ] SDK/CLI idiomatic API, usage examples and platform capability matrix; TypeScript typings where applicable.
 
@@ -64,8 +64,8 @@ Each non-proxy item requires implementation and tests or explicit owner-approved
 ## Three-pass verification and promotion
 
 - [ ] Pass 1: independent source review with findings and fixes recorded.
-- [ ] Pass 2: adversarial dynamic/resource tests, boundary/fuzz/stress cases and measured cleanup; record tools and limitations.
-- [ ] Pass 3: separate verification from clean checkout, rerun regressions and inspect raw CI logs, warnings and dependency results.
+- [x] Pass 2: adversarial dynamic/resource tests, boundary/fuzz/stress cases and measured cleanup; record tools and limitations.
+- [x] Pass 3: separate verification from clean checkout, rerun regressions and inspect raw CI logs, warnings and dependency results.
 - [ ] Run native tests and shared loopback conformance/resource/diagnostic gates; add missing coverage without weakening existing tests.
 - [ ] Verify maintained runtime versions and intended OS/architecture combinations; document legacy compatibility separately (C# .NET 6–9 EOL exception applies only to C#).
 - [ ] Update README, capability matrix and stability tracker from evidence; obtain owner approval before stable promotion. No release binaries, packages or publishing until approved.
@@ -74,7 +74,9 @@ Each non-proxy item requires implementation and tests or explicit owner-approved
 
 | Gate / finding | Commit SHA | Runtime / OS / architecture | Test / tool / raw CI link | Result / limitations | Reviewer |
 |---|---|---|---|---|---|
-| Pending | — | — | — | Not verified in this documentation PR | — |
+| Primary V verification | 214e7aa | Ubuntu 24.04 x86_64, V 0.5.3 c5e0272 | [job 151807070511](https://github.com/techroy23/cfspeed/actions/runs/49333014534/job/151807070511) | All steps passed; see sanitizer limits below | Automated CI; raw logs reviewed |
+| Separate clean checkout | 214e7aa | Ubuntu 24.04 x86_64, V 0.5.3 c5e0272 | [job 151809505294](https://github.com/techroy23/cfspeed/actions/runs/49333014534/job/151809505294) | All steps passed | Automated CI; raw logs reviewed |
+| Dependency security | 214e7aa | Repository Go/Python/Rust audits; V Ubuntu runtime | [repository audit](https://github.com/techroy23/cfspeed/actions/runs/49333014467), V CI above | 24 Ubuntu source packages; zero high/critical and zero unclassified findings on both runners; not complete compiler/CI supply-chain coverage | Automated CI; raw logs reviewed |
 
 Reopen affected gates after relevant changes. A green smoke test alone is not stable approval.
 
@@ -147,3 +149,15 @@ CI `9d72eb3` confirmed sustained sampling (65 children, 451 descriptors, 64 sock
 ### Sanitizer/collector compatibility and verified dependency remediation — 9865afa
 
 [CI 49329715593](https://github.com/techroy23/cfspeed/actions/runs/49329715593) passed all ordinary tests, injected resource/DNS failures and Ubuntu package minimums; the OSV scan completed for 24 source packages with zero high/critical and zero unclassified findings. The sole failing step was sanitized conformance with `E_RESOURCE phase=download reason=operation_failed`; no sanitizer violation was reported. Boehm upstream explicitly disables ASan fake stacks because they are not reliably supported (`https://github.com/bdwgc/bdwgc/blob/master/os_dep.c`, `__asan_default_options`). The candidate explicitly uses that setting in the production-GC ASan run and adds a separate blocking GC-free ASan/UBSan build with stack-use-after-return enabled and no GC ignorelist. GC-free runs are limited to short loopback conformance; leak detection is disabled in both and neither replaces production runtime stress. The root cause of the resource failure is not yet established; bounded error reasons now distinguish curl spawn/init/read/write/allocation, child wait and missing/empty/unreadable stats without exposing raw paths or input. Both sanitizer variants must pass; no changes to production GC configuration. Prior Ubuntu scan evidence must be repeated on new head.
+
+## Verified candidate — 214e7aa
+
+Both primary and clean V jobs completed successfully, including normal and GC-free ASan/UBSan, the intentional sanitizer negative control, HTTP/2 negotiation and downgrade rejection, SDK, output I/O, TLS, V-specific resource/diagnostic fixtures, 64-worker stress, fault injection and dependency audit. Raw logs reviewed on both jobs. Sampled sustained resource peaks (primary / clean): children 65 / 64; descriptors 451 / 451; sockets 64 / 64; summed RSS 692108 / 695364 KiB; workspace bytes 67696 / 66896; complete concurrent samples 8 / 15. These are sampled observations, not worst-case bounds or internet benchmarks. Both Ubuntu OSV scans covered 24 source packages with no high/critical or unclassified findings. No new sanitizer error in the application was reported; the intentionally failing negative control worked on both runners.
+
+### Remaining stable gates
+
+- Independent final source review (including reconciliation of S01–S15, historical batch plans, cross-port contract/parity and edge cases); automated clean CI is not independent source review.
+- Resolve or explicitly review the upstream GC callback-type issue and collector-specific sanitizer exception. Leak checking remains disabled; full compiler/build-chain advisory review is outstanding.
+- Review partial-worker warning evidence (dedicated successful partial-failure fixture), malformed internal metric injection and residual boundary coverage, including actual DNS/address-family behavior and total cap accounting under cancellation. Forced termination cannot guarantee cleanup.
+- Live Cloudflare comparison is opt-in and has not been executed; Linux x86_64 is the verified platform. Other architectures/OS and SDK embedding compatibility are not verified.
+- Stable approval and queue advancement remain gated; no publishing or merge performed here.

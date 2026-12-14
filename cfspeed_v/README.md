@@ -1,4 +1,4 @@
-# V (experimental CLI and SDK)
+# V (CI-verified CLI and SDK candidate)
 
 Linux, pinned V compiler, curl 8.3+ and GNU coreutils. Build with `v -prod -o cfspeed-v cfspeed_v/main.v`. Direct HTTP(S) only; explicit proxy options rejected, environment proxies bypassed intentionally. TLS verification remains enabled.
 
@@ -9,7 +9,7 @@ Linux, pinned V compiler, curl 8.3+ and GNU coreutils. Build with `v -prod -o cf
 | Capability | Current status |
 |---|---|
 | IPv4 / IPv6 / source binding | Explicit selection; observed local and remote addresses checked |
-| HTTP/1.1 / HTTP/2 | Explicit negotiation checked; HTTP/2 positive and downgrade-rejection fixtures added; verification pending |
+| HTTP/1.1 / HTTP/2 | Explicit negotiation checked; HTTP/2 positive negotiation and downgrade rejection passed on both CI runners |
 | HTTP / HTTPS proxy, SOCKS5, authentication, proxy DNS | Unsupported; all explicit proxy options fail before networking |
 | TLS | curl default certificate and hostname verification; no insecure option |
 | Cancellation | SIGINT/SIGTERM; forced termination cannot guarantee cleanup |
@@ -27,7 +27,7 @@ Import the local `cfspeed` module from a project with this `v.mod` as its module
 
 CI adds offline HTTP/2 negotiation (Go standard library fixture), native V tests, SDK integration, output I/O errors and 64-worker cancellation stress. Runtime SPDX inventory is generated from actual Linux binaries and package owners, not a complete CVE scan. Stable promotion remains gated.
 
-The candidate CI job must pass before a separate clean-runner verification job repeats the full suite. Both produce scoped runtime dependency evidence; the artifacts do not establish advisory clearance.
+The candidate CI job must pass before a separate clean-runner verification job repeats the full suite. Both passed at `214e7aa` ([CI evidence](https://github.com/techroy23/cfspeed/actions/runs/49333014534)), including both sanitizer variants and Ubuntu OSV scans of 24 resolved source packages with zero high/critical or unclassified findings. This is scoped evidence, not full supply-chain clearance or stable approval.
 
 Upload uses curl file streaming rather than per-child buffered `--data-binary`. Success requires a complete client-side upload byte count and HTTP 2xx; this cannot prove that a malicious peer consumed or persisted all bytes without an application-level receipt. The early-ACK fixture tests a final response before the body is sent. `tests/test_adversarial.py` and `tests/test_sustained.py` exercise additional local fault and aggregate resource cases. Optional public benchmark: `python cfspeed_v/benchmarks/benchmark_live.py ./cfspeed-v --reference ./other-cli --allow-network`; never invoked by CI, both CLIs must support the same payload cap. Wire bytes can exceed the payload budget.
 

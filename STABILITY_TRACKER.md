@@ -24,7 +24,7 @@ Retroactive owner requirement: all 30 ports must meet the same diagnostic contra
 | D | Pending | Pending | Pending | Pending | No |
 | Crystal | Pending | Pending | Pending | Pending | No |
 | Lua | Pending | Pending | Pending | Pending | No |
-| V | Candidate passed (046d661) | Candidate passed (046d661) | Candidate passed (046d661) | Clean CI passed; final review pending | No |
+| V | Both runners passed (214e7aa) | Both runners passed (214e7aa) | Discovery/output passed; partial-worker fixture pending | Dynamic + clean verification passed; final independent source review pending | No |
 | Odin | Pending | Pending | Pending | Pending | No |
 | Free Pascal | Pending | Pending | Pending | Pending | No |
 | OCaml | Pending | Pending | Pending | Pending | No |
