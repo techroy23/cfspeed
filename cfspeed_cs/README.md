@@ -1,5 +1,7 @@
 # C# / .NET (experimental)
 
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
+
 One C# codebase, six runtime targets, no NuGet dependencies. Use the .NET 11 SDK when building all targets. Prefer .NET 10 LTS or .NET 11 STS for deployments.
 
 | Target | Vendor status | CI environment |
