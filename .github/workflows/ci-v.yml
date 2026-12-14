@@ -77,7 +77,14 @@ jobs:
           fi
           grep -F 'incorrect function type' dist/v-sanitizer-probe.log
           v -prod -g -keepc -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer -fsanitize-ignorelist=$ignorelist" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
-          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
+          # Boehm upstream explicitly disables ASan fake stacks; conservative GC cannot scan them reliably.
+          # Keep the production-GC test blocking and separately exercise fake stacks without GC.
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
+      - name: Native sanitizer without GC (stack use-after-return enabled)
+        if: always() && hashFiles('dist/cfspeed-v') != ''
+        run: |
+          v -prod -g -gc none -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize-nogc cfspeed_v/main.v
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize-nogc
       - name: Generate runtime inventory
         if: always() && hashFiles('dist/cfspeed-v') != ''
         run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
@@ -151,7 +158,14 @@ jobs:
           fi
           grep -F 'incorrect function type' dist/v-sanitizer-probe.log
           v -prod -g -keepc -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer -fsanitize-ignorelist=$ignorelist" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
-          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
+          # Boehm upstream explicitly disables ASan fake stacks; conservative GC cannot scan them reliably.
+          # Keep the production-GC test blocking and separately exercise fake stacks without GC.
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
+      - name: Native sanitizer without GC (stack use-after-return enabled)
+        if: always() && hashFiles('dist/cfspeed-v') != ''
+        run: |
+          v -prod -g -gc none -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize-nogc cfspeed_v/main.v
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize-nogc
       - name: Generate runtime inventory
         if: always() && hashFiles('dist/cfspeed-v') != ''
         run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence

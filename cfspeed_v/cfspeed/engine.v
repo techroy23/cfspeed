@@ -162,7 +162,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int,cance
  mut argv := []&char{cap:args.len}
  for arg in args { argv << arg.str }
  pid:=C.cfspeed_curl_spawn(argv.data,argv.len,stats.str)
- if pid<=0 { return error('E_RESOURCE') }
+ if pid<=0 { return error('E_RESOURCE_SPAWN') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
  return Job{pid:pid,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,phase_limited:if phase_limited { 1 } else { 0 },expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
 }
@@ -191,12 +191,18 @@ fn (mut j Job) poll() int {
 fn (j Job) collect(code int) !Reply {
  if code==63 { return error('E_RESPONSE_LIMIT') }
  if code==18 { return error('E_RESPONSE_INVALID') }
- if code==2 || code==23 || code==26 || code==27 || code==127 { return error('E_RESOURCE') }
+ if code==2 { return error('E_RESOURCE_CURL_INIT') }
+ if code==23 { return error('E_RESOURCE_CURL_WRITE') }
+ if code==26 { return error('E_RESOURCE_CURL_READ') }
+ if code==27 { return error('E_RESOURCE_CURL_MEMORY') }
+ if code==127 { return error('E_RESOURCE_WAIT') }
  if code!=0 { return error('E_TRANSPORT') }
  stats_size:=C.cfspeed_file_size(j.stats.str)
- if stats_size<=0 { return error('E_RESOURCE') }
+ if stats_size<0 { return error('E_RESOURCE_STATS_MISSING') }
+ if stats_size==0 { return error('E_RESOURCE_STATS_EMPTY') }
  if stats_size>1024 { return error('E_RESPONSE_INVALID') }
- s := os.read_file(j.stats)!.trim_space().split(' ')
+ stats_text:=os.read_file(j.stats) or { return error('E_RESOURCE_STATS_READ') }
+ s := stats_text.trim_space().split(' ')
  if s.len!=11 { return error('E_RESPONSE_INVALID') }
  c := strconv.atoi(s[0]) or { return error('E_RESPONSE_INVALID') }
  if c<200 || c>=300 { return error('E_TRANSPORT') }
@@ -279,7 +285,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
     code:=slots[i].poll()
     if code!=-1 {
      reply:=slots[i].collect(code) or {
-      if err.msg()=='E_RESOURCE' { return err }
+      if error_code(err.msg())=='E_RESOURCE' { return err }
       if err.msg()=='E_RESPONSE_LIMIT' || (err.msg()=='E_RESPONSE_INVALID' && failure!='E_RESPONSE_LIMIT') { failure=err.msg() }
       phase_deadline:=slots[i].phase_limited==1
       slots[i].dispose()
@@ -300,7 +306,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
     remaining:=deadline-now()
     if remaining<=0.002 { continue }
     slots[i]=start_job(o,path,if upload {'up'} else {'down'},math.min(o.timeout,remaining),payload,id,cancelled,remaining<=o.timeout) or {
-     if err.msg()=='E_RESOURCE' { return err }
+     if error_code(err.msg())=='E_RESOURCE' { return err }
      if err.msg()=='E_CANCELLED' { return err }
      stopped[i]=1
      if deadline-now()>0.002 { result.failed++ }
@@ -356,10 +362,24 @@ pub fn measure(options Options) !Result {
 pub fn measure_with_cancel(options Options, cancelled fn () bool) !Result {
  mut stage:=['config']
  return measure_impl(options,cancelled,mut stage) or {
-  return error(error_code(err.msg())+' port=v phase='+stage[0]+' reason=operation_failed')
+  return error(error_code(err.msg())+' port=v phase='+stage[0]+' reason='+error_reason(err.msg()))
  }
 }
 
+fn error_reason(message string) string {
+ return match message {
+  'E_RESOURCE_SPAWN' { 'curl_spawn_failed' }
+  'E_RESOURCE_CURL_INIT' { 'curl_init_failed' }
+  'E_RESOURCE_CURL_WRITE' { 'curl_write_failed' }
+  'E_RESOURCE_CURL_READ' { 'curl_read_failed' }
+  'E_RESOURCE_CURL_MEMORY' { 'curl_allocation_failed' }
+  'E_RESOURCE_WAIT' { 'child_wait_failed' }
+  'E_RESOURCE_STATS_MISSING' { 'stats_missing' }
+  'E_RESOURCE_STATS_EMPTY' { 'stats_empty' }
+  'E_RESOURCE_STATS_READ' { 'stats_read_failed' }
+  else { 'operation_failed' }
+ }
+}
 fn error_code(message string) string {
  return match message {
    'E_CANCELLED' { 'E_CANCELLED' }
@@ -368,7 +388,7 @@ fn error_code(message string) string {
    'E_RESPONSE_INVALID' { 'E_RESPONSE_INVALID' }
    'E_RESPONSE_LIMIT' { 'E_RESPONSE_LIMIT' }
    'Invalid options','Invalid URL','Missing option','Unsupported option','Invalid size' { 'E_INVALID_CONFIG' }
-   'Temporary directory failure','Random failure','E_RESOURCE' { 'E_RESOURCE' }
+   'Temporary directory failure','Random failure','E_RESOURCE','E_RESOURCE_SPAWN','E_RESOURCE_CURL_INIT','E_RESOURCE_CURL_WRITE','E_RESOURCE_CURL_READ','E_RESOURCE_CURL_MEMORY','E_RESOURCE_WAIT','E_RESOURCE_STATS_MISSING','E_RESOURCE_STATS_EMPTY','E_RESOURCE_STATS_READ' { 'E_RESOURCE' }
    'Zero bytes','No probes','HTTP failure','E_TRANSPORT' { 'E_TRANSPORT' }
    else { 'E_UNEXPECTED' }
  }

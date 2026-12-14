@@ -51,3 +51,5 @@ Sanitizer coverage exception: the pinned V runtime's bundled Boehm GC has an obs
 Transfer workers use integer child PID ownership and bounded direct argv spawning, avoiding nullable V process handles. The sanitizer gate continues to instrument application code.
 
 On Ubuntu 24.04, install current security updates before use. V CI refreshes known affected runtime packages before compilation and checks the fixed revisions, then independently scans resolved source-package versions. Curl statistics are captured through a dedicated private child stdout file; response bodies still go to bounded files or /dev/null.
+
+Sanitizer CI uses two blocking variants: the normal production GC with ASan fake stacks disabled per Boehm upstream compatibility guidance, and a short GC-free ASan/UBSan test with stack-use-after-return enabled and no GC exception list. Both retain heap/other UB checks; neither establishes leak clearance. Normal production builds continue using the default V GC.
