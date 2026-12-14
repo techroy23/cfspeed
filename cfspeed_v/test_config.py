@@ -88,7 +88,49 @@ assert not server.errors, server.errors
 print("V cap, adaptive bounds and signal cancellation regression tests passed")
 
 # Exercise malformed response and diagnostic boundaries using the existing fixture.
-fixture.check([binary], resource_gates=True, diagnostic_gates=True, discovery_warning_port='v')
+# Keep shared fatal diagnostics, but test V-specific discovery warnings locally.
+fixture.check([binary], diagnostic_gates=True)
+
+# Equivalent resource gates, using the shared server and schema without modifying them.
+command = [str(Path(binary).resolve())]
+server = fixture.StrictFixtureServer(("127.0.0.1", 0), fixture.Fixture)
+thread = threading.Thread(target=server.serve_forever, daemon=True)
+thread.start()
+args = ["--base-url", f"http://127.0.0.1:{server.server_port}", "--parallel", "2",
+        "--duration", "1.2", "--latency-samples", "3", "--http-timeout", "2",
+        "--download-size", "64KiB", "--upload-size", "64KiB", "--json"]
+try:
+    for invalid in (["--duration","86401"],["--http-timeout","86401"],
+                    ["--latency-samples","10001"],["--upload-size","257MiB"],
+                    ["--download-size","2GiB"]):
+        before=server.requests
+        p=subprocess.run(command+args+invalid,cwd=fixture.ROOT,capture_output=True,text=True,timeout=40)
+        assert p.returncode==1 and not p.stdout.strip() and p.stderr.strip(),(invalid,p.returncode,p.stdout,p.stderr)
+        assert not any(s in p.stderr.lower() for s in ("traceback (most recent call last)","panic:","thread 'main' panicked","unhandled exception","segmentation fault","fatal error:")),p.stderr
+        assert server.requests==before,("Out-of-range option made network requests",invalid)
+    for mode in ("oversized-download","truncated-download","oversized-upload-response"):
+        server.resource_mode=mode
+        p=subprocess.run(command+args,cwd=fixture.ROOT,capture_output=True,text=True,timeout=40)
+        assert p.returncode==1 and not p.stdout.strip() and p.stderr.strip(),(mode,p.returncode,p.stdout,p.stderr)
+        assert not any(s in p.stderr.lower() for s in ("traceback (most recent call last)","panic:","thread 'main' panicked","unhandled exception","segmentation fault","fatal error:")),p.stderr
+    for mode in ("oversized-trace","unsafe-trace"):
+        server.resource_mode=mode
+        p=subprocess.run(command+args,cwd=fixture.ROOT,capture_output=True,text=True,timeout=40)
+        assert p.returncode==0,(mode,p.returncode,p.stdout,p.stderr)
+        assert p.stderr.strip() == 'cfspeed WARN W_DISCOVERY_INVALID port=v phase=discovery reason=invalid_or_missing_identifier', (mode,p.stderr)
+        result=json.loads(p.stdout)
+        fixture.jsonschema.validate(result,fixture.SCHEMA,format_checker=fixture.jsonschema.Draft202012Validator.FORMAT_CHECKER)
+        # Both absent/empty and the historical Python "unknown" sentinel are safe.
+        assert result.get("colo","") in ("","unknown") and result.get("server","unknown")=="unknown",(mode,result)
+        assert all(result[k]>0 and result[k]%65536==0 for k in ("download_bytes","upload_bytes")),(mode,result)
+    server.resource_mode=None
+    print("V resource safety and discovery warning regression checks passed:",command)
+
+finally:
+    server.shutdown()
+    server.server_close()
+    thread.join()
+assert not server.errors, server.errors
 
 # IPv6 loopback and source binding (Linux runner must provide IPv6).
 import socket
