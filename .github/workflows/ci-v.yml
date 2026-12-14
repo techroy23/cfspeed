@@ -67,7 +67,7 @@ jobs:
           fi
           grep -F 'incorrect function type' dist/v-sanitizer-probe.log
           v -prod -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer -fsanitize-ignorelist=$ignorelist" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
-          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
       - run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
       - name: Review Ubuntu runtime source-package advisories
         run: python cfspeed_v/tools/audit_ubuntu.py dist/v-evidence/inventory.json
@@ -128,7 +128,7 @@ jobs:
           fi
           grep -F 'incorrect function type' dist/v-sanitizer-probe.log
           v -prod -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer -fsanitize-ignorelist=$ignorelist" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
-          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
       - run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
       - name: Review Ubuntu runtime source-package advisories
         run: python cfspeed_v/tools/audit_ubuntu.py dist/v-evidence/inventory.json

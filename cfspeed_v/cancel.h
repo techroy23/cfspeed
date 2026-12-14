@@ -45,6 +45,42 @@ static int cfspeed_make_workdir(char *buffer, int capacity) {
     if (!mkdtemp(buffer)) return -1;
     return (int)strlen(buffer);
 }
+/* Exact child ownership, bounded argument count, no shell or nullable V process handle. */
+static int cfspeed_spawn_child(char *const argv[]) {
+    posix_spawn_file_actions_t actions;
+    if (posix_spawn_file_actions_init(&actions)) return -1;
+    int rc = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    pid_t pid = -1;
+    if (!rc) rc = posix_spawn(&pid, argv[0], &actions, NULL, argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    return rc ? -1 : (int)pid;
+}
+static int cfspeed_curl_spawn(void *raw, int count) {
+    if (!raw || count <= 0 || count > 126) return -1;
+    char **input = (char **)raw;
+    char *argv[128];
+    argv[0] = "/usr/bin/curl";
+    for (int i = 0; i < count; ++i) {
+        if (!input[i]) return -1;
+        argv[i + 1] = input[i];
+    }
+    argv[count + 1] = NULL;
+    return cfspeed_spawn_child(argv);
+}
+/* -1 running; otherwise exact exit status, 128+signal, or 127 on wait failure. */
+static int cfspeed_child_poll(int pid) {
+    if (pid <= 0) return 127;
+    int status;
+    pid_t result;
+    do { result = waitpid((pid_t)pid, &status, WNOHANG); } while (result < 0 && errno == EINTR);
+    if (result < 0) return 127;
+    if (!result) return -1;
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+    return 127;
+}
 static int cfspeed_payload_spawn(const char *path, int size) {
     char output[4096], count[64];
     int n = snprintf(output, sizeof(output), "of=%s", path);
@@ -53,15 +89,7 @@ static int cfspeed_payload_spawn(const char *path, int size) {
     if (n < 0 || n >= (int)sizeof(count)) return -1;
     char *args[] = {"/usr/bin/dd", "if=/dev/urandom", output, "bs=64K", count,
                     "iflag=count_bytes,fullblock", "status=none", NULL};
-    posix_spawn_file_actions_t actions;
-    if (posix_spawn_file_actions_init(&actions)) return -1;
-    int rc = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-    if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
-    if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-    pid_t pid = -1;
-    if (!rc) rc = posix_spawn(&pid, args[0], &actions, NULL, args, environ);
-    posix_spawn_file_actions_destroy(&actions);
-    return rc ? -1 : (int)pid;
+    return cfspeed_spawn_child(args);
 }
 /* 0 running, 1 successful, 2 unsuccessful, -1 wait failure. */
 static int cfspeed_payload_poll(int pid) {
@@ -75,6 +103,9 @@ static int cfspeed_payload_poll(int pid) {
 static void cfspeed_payload_stop(int pid) {
     int status;
     if (pid <= 0) return;
+    pid_t result;
+    do { result = waitpid((pid_t)pid, &status, WNOHANG); } while (result < 0 && errno == EINTR);
+    if (result != 0) return;
     kill((pid_t)pid, SIGKILL);
     while (waitpid((pid_t)pid, &status, 0) < 0 && errno == EINTR) {}
 }

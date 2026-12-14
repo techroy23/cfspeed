@@ -15,6 +15,8 @@ fn C.cfspeed_payload_spawn(&char, int) int
 fn C.cfspeed_payload_poll(int) int
 fn C.cfspeed_payload_stop(int)
 fn C.cfspeed_payload_valid(&char, int) int
+fn C.cfspeed_curl_spawn(voidptr, int) int
+fn C.cfspeed_child_poll(int) int
 fn check_cancel(cancelled fn () bool) ! {
  if cancelled() { return error('E_CANCELLED') }
 }
@@ -38,7 +40,7 @@ mut:
 }
 struct Job {
 mut:
- p &os.Process = unsafe { nil }
+ pid int
  reaped bool
  stats string
  body string
@@ -151,26 +153,36 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int,cance
   else {}
  }
  args << ['--',o.base+path]
- mut p := os.new_process('/usr/bin/curl')
- p.set_args(args)
- p.run()
- if p.pid<=0 { p.close(); return error('E_RESOURCE') }
+ mut argv := []&char{cap:args.len}
+ for arg in args { argv << arg.str }
+ pid:=C.cfspeed_curl_spawn(argv.data,argv.len)
+ if pid<=0 { return error('E_RESOURCE') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
- return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,phase_limited:phase_limited,expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
+ return Job{pid:pid,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,phase_limited:phase_limited,expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
 }
 fn (mut j Job) dispose() {
- if !j.reaped {
-  if j.p.is_alive() { j.p.signal_kill() }
-  j.p.wait()
+ if j.pid>0 && !j.reaped {
+  C.cfspeed_payload_stop(j.pid)
   j.reaped=true
  }
- j.p.close()
- os.rm(j.stats) or {}
- os.rm(j.body) or {}
+ j.pid=0
+ if j.stats!='' { os.rm(j.stats) or {} }
+ if j.body!='' { os.rm(j.body) or {} }
 }
 fn (mut j Job) poll() int {
- if !j.p.is_alive() { j.p.wait();j.reaped=true;return j.p.code }
- if now()>=j.deadline { j.p.signal_kill();j.p.wait();j.reaped=true;return 124 }
+ if j.pid<=0 || j.reaped { return 127 }
+ code:=C.cfspeed_child_poll(j.pid)
+ if code!=-1 {
+  j.reaped=true
+  j.pid=0
+  return code
+ }
+ if now()>=j.deadline {
+  C.cfspeed_payload_stop(j.pid)
+  j.reaped=true
+  j.pid=0
+  return 124
+ }
  return -1
 }
 fn (j Job) collect(code int) !Reply {
