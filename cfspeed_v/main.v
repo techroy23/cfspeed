@@ -24,7 +24,8 @@ mut:
 }
 struct Job {
 mut:
- p &os.Process
+ p &os.Process = unsafe { nil }
+ reaped bool
  stats string
  body string
  mode string
@@ -115,18 +116,23 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
  mut p := os.new_process('/usr/bin/curl')
  p.set_args(args)
  p.run()
+ if p.pid<=0 { p.close(); return error('E_RESOURCE') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
  return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,expected:expected}
 }
 fn (mut j Job) dispose() {
- if j.p.is_alive() { j.p.signal_kill(); j.p.wait() }
+ if !j.reaped {
+  if j.p.is_alive() { j.p.signal_kill() }
+  j.p.wait()
+  j.reaped=true
+ }
  j.p.close()
  os.rm(j.stats) or {}
  os.rm(j.body) or {}
 }
 fn (mut j Job) poll() int {
- if !j.p.is_alive() { j.p.wait();return j.p.code }
- if now()>=j.deadline { j.p.signal_kill();j.p.wait();return 124 }
+ if !j.p.is_alive() { j.p.wait();j.reaped=true;return j.p.code }
+ if now()>=j.deadline { j.p.signal_kill();j.p.wait();j.reaped=true;return 124 }
  return -1
 }
 fn (j Job) collect(code int) !Reply {
@@ -158,8 +164,8 @@ fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
  mut slots := []Job{cap:o.parallel+1}
  mut running := []bool{len:o.parallel+1}
  mut stopped := []bool{len:o.parallel}
- // Allocate inert slots; only live slots are accessed or disposed.
- for _ in 0..(o.parallel+1) { slots << Job{p:os.new_process('/usr/bin/curl')} }
+ // Empty slots own no process; only running slots may be accessed.
+ for _ in 0..(o.parallel+1) { slots << Job{} }
  defer {
   for i in 0..slots.len { if running[i] { slots[i].dispose() } }
  }
@@ -201,7 +207,13 @@ fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
    }
    if running[i] { active++ }
   }
-  if active==0 { break }
+  if active==0 {
+   if running[o.parallel] {
+    slots[o.parallel].dispose()
+    running[o.parallel]=false
+   }
+   break
+  }
   pi:=o.parallel
   if running[pi] {
    c:=slots[pi].poll()
@@ -304,7 +316,7 @@ fn main() {
    'E_RESPONSE_INVALID' { 'E_RESPONSE_INVALID' }
    'E_RESPONSE_LIMIT' { 'E_RESPONSE_LIMIT' }
    'Invalid options','Invalid URL','Missing option','Unsupported option','Invalid size' { 'E_INVALID_CONFIG' }
-   'Temporary directory failure','Random failure' { 'E_RESOURCE' }
+   'Temporary directory failure','Random failure','E_RESOURCE' { 'E_RESOURCE' }
    'Zero bytes','No probes','HTTP failure','E_TRANSPORT' { 'E_TRANSPORT' }
    else { 'E_UNEXPECTED' }
   }
