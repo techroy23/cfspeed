@@ -31,6 +31,8 @@ p = subprocess.Popen([sys.argv[1], "--base-url", f"http://127.0.0.1:{server.serv
                       "--latency-samples", "1", "--download-size", "64KiB", "--upload-size", "64KiB",
                       "--data-cap", "256MiB", "--json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 seen = set()
+complete_concurrent_samples = 0
+inaccessible_samples = 0
 try:
     until = time.monotonic() + 20
     while p.poll() is None:
@@ -41,6 +43,7 @@ try:
             break
         seen.update(children)
         totals = dict(children=len(children), rss_kib=0, descriptors=0, sockets=0, disk_bytes=0)
+        complete = True
         for pid in [str(p.pid), *children]:
             proc = Path("/proc") / pid
             try:
@@ -49,16 +52,25 @@ try:
                     totals["descriptors"] += 1
                     try:
                         totals["sockets"] += str(fd.readlink()).startswith("socket:")
-                    except FileNotFoundError:
-                        pass
-            except (FileNotFoundError, ProcessLookupError):
+                    except (FileNotFoundError, PermissionError):
+                        complete = False
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                complete = False
                 continue
         for d in set(Path("/tmp").glob("cfspeed-v-*")) - before:
-            for f in d.iterdir():
+            try:
+                files = list(d.iterdir())
+            except FileNotFoundError:
+                continue
+            for f in files:
                 try:
                     totals["disk_bytes"] += f.stat().st_size
                 except FileNotFoundError:
                     pass
+        if complete and len(children) >= 32:
+            complete_concurrent_samples += 1
+        if not complete:
+            inaccessible_samples += 1
         for k in peaks:
             peaks[k] = max(peaks[k], totals[k])
         assert totals["children"] <= 65, totals
@@ -71,6 +83,8 @@ try:
     r = json.loads(out)
     assert r["download_peak_streams"] >= 32 and r["upload_peak_streams"] >= 32, r
     assert peaks["children"] >= 32 and r["download_bytes"] > 0 and r["upload_bytes"] > 0, (peaks, r)
+    assert complete_concurrent_samples > 0, ("no complete concurrent resource sample", peaks, inaccessible_samples)
+    assert peaks["sockets"] > 0, peaks
     assert r["download_bytes"] + r["upload_bytes"] <= r["reserved_payload_bytes"] <= 256 * 1024**2, r
     assert all(not Path(f"/proc/{pid}").exists() for pid in seen), seen
 finally:
@@ -83,3 +97,4 @@ finally:
 assert not server.errors, server.errors
 assert set(Path("/tmp").glob("cfspeed-v-*")) == before
 print("Sustained 64-worker sampled aggregate peaks:", json.dumps(peaks, sort_keys=True))
+print("Complete concurrent samples:", complete_concurrent_samples, "raced/inaccessible samples:", inaccessible_samples)
