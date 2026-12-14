@@ -90,3 +90,5 @@ One C# implementation targets .NET 6, 7, 8, 9, 10 and 11; each gets a Linux conf
 - [ ] Dependency inventories, lockfiles, advisory review, supported-platform verification and recorded per-port promotion evidence.
 
 Do not remove experimental labels based on green smoke tests alone. Binary release work remains deferred.
+
+Resource-hardening follow-up: #12 and #13 merged; Swift/Kotlin streaming #14 awaiting final CI; PowerShell async streaming is the next candidate. Keep remaining ports and promotion gates open until evidence exists.
