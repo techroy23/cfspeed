@@ -88,6 +88,7 @@ One C# implementation targets .NET 6, 7, 8, 9, 10 and 11; each gets a Linux conf
 - [ ] Apply equivalent limits/streaming and cleanup to remaining ports.
 - [ ] Positive proxy/TLS tests; deadline/cancellation, truncated/early response and process cleanup tests.
 - [ ] Dependency inventories, lockfiles, advisory review, supported-platform verification and recorded per-port promotion evidence.
+- [ ] Mandatory triple-check of every port for memory/resource leaks, numeric underflow/overflow, injection and related edge cases; complete the three-pass evidence checklist in [SECURITY_AUDIT.md](SECURITY_AUDIT.md#mandatory-three-pass-edge-case-review) before stable promotion.
 
 Do not remove experimental labels based on green smoke tests alone. Binary release work remains deferred.
 
