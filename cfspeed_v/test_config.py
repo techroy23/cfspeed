@@ -70,3 +70,35 @@ print("V cap, adaptive bounds and signal cancellation regression tests passed")
 
 # Exercise malformed response and diagnostic boundaries using the existing fixture.
 fixture.check([binary], resource_gates=True, diagnostic_gates=True, discovery_warning_port='v')
+
+# IPv6 loopback and source binding (Linux runner must provide IPv6).
+import socket
+class IPv6Fixture(fixture.StrictFixtureServer):
+    address_family = socket.AF_INET6
+server = IPv6Fixture(("::1", 0), fixture.Fixture)
+thread = threading.Thread(target=server.serve_forever, daemon=True)
+thread.start()
+try:
+    p = subprocess.run([binary, "--base-url", f"http://[::1]:{server.server_port}",
+        "--ipv6", "--source-ip", "::1", "--http-version", "1.1",
+        "--duration", "1", "--parallel", "2", "--latency-samples", "2",
+        "--download-size", "64KiB", "--upload-size", "64KiB", "--json"],
+        capture_output=True, text=True, timeout=15)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout)["http_version"] == "1.1"
+finally:
+    server.shutdown()
+    server.server_close()
+    thread.join()
+assert not server.errors, server.errors
+
+# Repeated runs must not leave private work directories behind.
+from glob import glob
+before = set(glob("/tmp/cfspeed-v-*"))
+for _ in range(3):
+    p = subprocess.run([binary, "--base-url", "http://127.0.0.1:1",
+        "--http-timeout", "0.2", "--latency-samples", "1",
+        "--upload-size", "64KiB", "--json"], capture_output=True, text=True, timeout=5)
+    assert p.returncode == 1 and not p.stdout.strip()
+assert set(glob("/tmp/cfspeed-v-*")) == before
+print("V IPv6 and repeated failure cleanup tests passed")

@@ -2,4 +2,17 @@
 
 Linux, pinned V compiler, curl 8.3+ and GNU coreutils. Build with `v -prod -o cfspeed-v cfspeed_v/main.v`. Direct HTTP(S) only; explicit proxy options rejected, environment proxies bypassed intentionally. TLS verification remains enabled.
 
-`--ipv4`, `--ipv6`, `--source-ip IP`, `--http-version 1.1|2`, `--adaptive`, `--data-cap SIZE`, `--json` are readiness candidates. Adaptive mode starts at one worker and ramps toward the configured maximum every 500 ms while transfers remain active. Data cap reserves full requested transfer payloads before launch, including failed requests; leaves one upload payload available during download. It is a conservative payload budget, not a wire-byte cap (headers, discovery, probes, retransmissions and unexpected server bytes are excluded). Current size parser limits cap to 2 GiB minus one byte. JSON timing fields are median cumulative curl timings from request start in milliseconds; bufferbloat is nonnegative loaded-minus-idle median, zero if no loaded sample. Protocol is observed on idle probes; explicit requested protocol is checked on each successful request. Subprocess overhead included. Cancellation and SDK work remain pending. No stable or cross-platform claim.
+`--ipv4`, `--ipv6`, `--source-ip IP`, `--http-version 1.1|2`, `--adaptive`, `--data-cap SIZE`, `--json` are readiness candidates. Adaptive mode starts at one worker and adjusts the worker limit every 500 ms using completed payload and failure feedback. Data cap reserves full requested transfer payloads before launch, including failed requests; leaves one upload payload available during download. It is a conservative payload budget, not a wire-byte cap (headers, discovery, probes, retransmissions and unexpected server bytes are excluded). Current size parser limits cap to 2 GiB minus one byte. JSON timing fields are median cumulative curl timings from request start in milliseconds; bufferbloat is nonnegative loaded-minus-idle median, zero if no loaded sample. Protocol is observed on idle probes; explicit requested protocol is checked on each successful request. Subprocess overhead included. SIGINT/SIGTERM cancellation uses cooperative cleanup; SDK work remains pending. No stable or cross-platform claim.
+
+## Capability limits
+
+| Capability | Current status |
+|---|---|
+| IPv4 / IPv6 / source binding | Explicit selection; observed local and remote addresses checked |
+| HTTP/1.1 / HTTP/2 | Explicit negotiation checked; HTTP/2 positive fixture pending |
+| HTTP / HTTPS proxy, SOCKS5, authentication, proxy DNS | Unsupported; all explicit proxy options fail before networking |
+| TLS | curl default certificate and hostname verification; no insecure option |
+| Cancellation | SIGINT/SIGTERM; forced termination cannot guarantee cleanup |
+| Platform | Linux with GNU coreutils and compatible curl; other platforms unverified |
+
+Run `python cfspeed_v/test_config.py ./cfspeed-v` after building for offline regression coverage. Do not expose arbitrary base URLs to untrusted callers without an application-level destination allowlist.
