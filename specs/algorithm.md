@@ -24,3 +24,7 @@ This is the target for independent implementations, not a claim that every exist
 ## Conformance
 
 Use a controlled loopback fixture, not a public speed test, for automated tests. Exercise HTTP status errors, timeouts, cancellation, counts, statistical formulas, and JSON shape. Compare real Cloudflare throughput only in explicit opt-in benchmarks, sequentially across implementations. Never assume measured application goodput is NIC line rate. Proxy credentials must not appear in output.
+
+## Diagnostic and output validation
+
+Before stable promotion, implement the [shared diagnostic contract](diagnostics.md): check unexpected internal values, malformed external data and output invariants; preserve stdout for results and use bounded redacted stderr for diagnostics. Fatal invalid results must not be emitted as successes. Optional discovery failure and normal phase-deadline cancellation remain nonfatal. The contract is a target for all ports, with per-port evidence tracked in SECURITY_AUDIT.md.

@@ -25,3 +25,7 @@ Owner-approved exception: C# legacy compatibility targets net6.0–net9.0 may re
 ## Mandatory triple-check before stable promotion
 
 Apply the owner-requested [three-pass edge-case review](SECURITY_AUDIT.md#mandatory-three-pass-edge-case-review) to every port: independent source review, adversarial dynamic/resource testing, and separate verification after fixes. Explicitly check memory and other resource leaks, numeric underflow/overflow, injection, unsafe conversions, concurrency and cleanup. Record per-port evidence and limitations; keep this release gate open until verified. Do not treat three identical smoke runs as three reviews.
+
+## Unexpected values and diagnostic output
+
+Implement the shared [diagnostic contract](specs/diagnostics.md) in every port before stable promotion. Do not silently coerce impossible values to zero, accept malformed JSON, swallow unexpected exceptions or report success after an invalid measurement. Validate at boundaries and before serialization, distinguish expected deadlines from unexpected failures, preserve clean stdout, and report stable error codes with safe actionable context on stderr. Keep raw secrets, proxy URLs/credentials, untrusted bodies, stack traces and terminal control characters out of default diagnostics. Do not log from signal-unsafe contexts; clean up safely first. Add loopback negative tests and record results per port. The contract is a pending implementation gate, not evidence that all ports already support it.
