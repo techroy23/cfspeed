@@ -1,4 +1,6 @@
 # Swift (experimental)
+
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
 Swift 6 compiler, Swift 5 language mode. Foundation / FoundationNetworking only.
     swiftc -swift-version 5 -O cfspeed_swift/main.swift -o cfspeed-swift
     ./cfspeed-swift --duration 5 --json
