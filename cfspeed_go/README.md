@@ -1,5 +1,7 @@
 # cfspeed — Go
 
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
+
 Go 1.26+ recommended (supported upstream security releases), standard library only. Original Go SDK and CLI. See the [main guide](../README.md), [measurement contract](../specs/algorithm.md) and [known gaps](../PROJECT.md).
 
 ## CLI
