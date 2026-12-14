@@ -153,7 +153,7 @@ These are long-form CLI options, not a promise that all shortcuts or APIs are id
 | Alternate endpoint | SDK: `WithBaseURL` | `--base-url URL` |
 | Proxy / TLS opt-out | See transport notes | See individual port guides |
 
-The values above are defaults except for the explicitly configured endpoint and output format. Go uses duration suffixes such as `5s`; other CLIs take seconds as numbers. Decimal MB and binary MiB are different sizes. Python also exposes a legacy `--timeout` option whose actual scope differs from an overall deadline.
+The values above are defaults except for the explicitly configured endpoint and output format. Go accepts duration suffixes such as `5s` or numeric seconds, as do the shared CLI tests (other CLIs use numeric seconds). Go also accepts separate `--download-size`, `--upload-size`, `--base-url` and `--http-timeout` options; legacy flags and defaults remain. Decimal MB and binary MiB are different sizes. Python also exposes a legacy `--timeout` option whose actual scope differs from an overall deadline.
 
 **Example: a shorter test using Node.js**
 
