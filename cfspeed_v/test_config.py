@@ -14,6 +14,16 @@ cases = [
     ["--http-version", "9"],
     ["--upload-size", "257MiB"],
     ["--duration", "NaN"],
+    ["--duration", "not-a-number"],
+    ["--http-timeout", "invalid"],
+    ["--parallel", "invalid"],
+    ["--latency-samples", "invalid"],
+    ["--download-size", ""],
+    ["--upload-size", "999999999999999999999999999999GiB"],
+    ["--data-cap", "invalid"],
+    ["--base-url", "https://"],
+    ["--base-url", "http:///missing-host"],
+    ["--base-url", "http://127.0.0.1/\x1b"],
     ["--proxy", "http://secret:password@127.0.0.1:9"],
 ]
 for args in cases:
@@ -45,6 +55,12 @@ args = [binary, "--base-url", f"http://127.0.0.1:{server.server_port}",
         "--parallel", "4", "--duration", "2", "--latency-samples", "2",
         "--download-size", "64KiB", "--upload-size", "64KiB", "--json"]
 try:
+    for invalid in (["--duration", "bad"], ["--parallel", "bad"], ["--upload-size", "bad"], ["--http-timeout", "bad"], ["--latency-samples", "bad"], ["--data-cap", "bad"]):
+        before = server.requests
+        rejected = subprocess.run(args + invalid, capture_output=True, text=True, timeout=5)
+        assert rejected.returncode == 1 and not rejected.stdout.strip(), (invalid, rejected)
+        assert "E_INVALID_CONFIG port=v phase=config" in rejected.stderr, (invalid, rejected.stderr)
+        assert server.requests == before, invalid
     p = subprocess.run(args + ["--adaptive", "--data-cap", "512KiB"], capture_output=True, text=True, timeout=15)
     assert p.returncode == 0, p.stderr
     r = json.loads(p.stdout)

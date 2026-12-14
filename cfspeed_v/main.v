@@ -332,14 +332,14 @@ fn run(args []string, mut stage []string) ! {
   if i>=args.len { return error('Missing option') }
   v:=args[i];i++
   match k {
-   '--parallel','-p' { o.parallel=clamp_parallel(strconv.atoi(v)!) }
-   '--duration','-d' { o.duration=strconv.atof64(v)! }
-   '--http-timeout' { o.timeout=strconv.atof64(v)! }
-   '--latency-samples' { o.samples=strconv.atoi(v)! }
-   '--download-size' { o.down=size_arg(v)! }
-   '--upload-size' { o.up=size_arg(v)! }
+   '--parallel','-p' { n:=strconv.atoi(v) or { return error('Invalid options') }; o.parallel=clamp_parallel(n) }
+   '--duration','-d' { o.duration=strconv.atof64(v) or { return error('Invalid options') } }
+   '--http-timeout' { o.timeout=strconv.atof64(v) or { return error('Invalid options') } }
+   '--latency-samples' { o.samples=strconv.atoi(v) or { return error('Invalid options') } }
+   '--download-size' { o.down=size_arg(v) or { return error('Invalid size') } }
+   '--upload-size' { o.up=size_arg(v) or { return error('Invalid size') } }
    '--base-url' { o.base=v }
-   '--data-cap' { o.data_cap=i64(size_arg(v)!) }
+   '--data-cap' { n:=size_arg(v) or { return error('Invalid size') }; o.data_cap=i64(n) }
    '--source-ip' { if v=='' { return error('Invalid options') }; o.bind_address=v }
    '--http-version' { if v=='' { return error('Invalid options') }; o.http_version=v }
    else { return error('Unsupported option') }
@@ -354,6 +354,8 @@ fn run(args []string, mut stage []string) ! {
  if o.up>268435456 { return error('Invalid size') }
  if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
  if !(o.base.starts_with('http://') || o.base.starts_with('https://')) || o.base.contains_any('@?# \r\n\t') { return error('Invalid URL') }
+ scheme_len:=if o.base.starts_with('https://') {8} else {7}
+ if o.base[scheme_len..].split('/')[0].len==0 || o.base.bytes().any(it<=32 || it==127) { return error('Invalid URL') }
  o.base=o.base.trim_right('/')
  stage[0]='setup'
  tmp:=os.exec_opt(['mktemp', '-d', '/tmp/cfspeed-v-XXXXXXXX'])!
@@ -416,6 +418,7 @@ fn run(args []string, mut stage []string) ! {
  stage[0]='upload'
  u:=phase(o,true,payload,mut seq,if o.data_cap>0 {o.data_cap-d.reserved} else {i64(0)})!
  check_cancel()!
+ if u.reserved>9223372036854775807-d.reserved { return error('E_ARITHMETIC') }
  if d.failed+u.failed>0 { eprintln('cfspeed WARN W_PARTIAL_WORKERS port=v phase=transfer count='+(d.failed+u.failed).str()) }
  r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed,dns_ms:median(dns),connect_ms:median(connect),tls_ms:median(tls),ttfb_ms:median(ttfb),http_version:protocol,download_bufferbloat_ms:if d.loaded>0 {math.max(0,d.loaded-m)} else {0},upload_bufferbloat_ms:if u.loaded>0 {math.max(0,u.loaded-m)} else {0},reserved_payload_bytes:d.reserved+u.reserved,download_peak_streams:d.peak,upload_peak_streams:u.peak}
  if o.output_json { println(json2.encode(r, escape_unicode: true)) }

@@ -19,4 +19,4 @@ Run `python cfspeed_v/test_config.py ./cfspeed-v` after building for offline reg
 
 Offline benchmark: `python cfspeed_v/benchmark.py ./cfspeed-v`. Results include subprocess and loopback fixture overhead, not internet capacity.
 
-TLS rejection regression: `python cfspeed_v/test_tls.py ./cfspeed-v` (requires OpenSSL). The V CI runs the offline benchmark and TLS regression.
+TLS trust, hostname rejection and trusted HTTPS regression: `python cfspeed_v/test_tls.py ./cfspeed-v` (requires OpenSSL). The V CI runs the offline benchmark and TLS regression.

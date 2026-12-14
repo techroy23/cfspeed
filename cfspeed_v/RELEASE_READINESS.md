@@ -85,3 +85,7 @@ Static review identified missing bare-byte size parsing, unchecked aggregate byt
 ## Verified baseline — 6dc53ec
 
 Ubuntu 24.04, pinned V compiler: [V CI](https://github.com/techroy23/cfspeed/actions/runs/49308185668) and [dependency security](https://github.com/techroy23/cfspeed/actions/runs/49308186727) passed. IPv4/IPv6 binding, HTTP/1.1, payload reservation, adaptive bounds, signal cancellation, sampled child cleanup, repeated failure directory cleanup and shared resource/diagnostic gates have regression evidence. This is not a complete audit; HTTP/2 positive testing, SDK, TLS, benchmark execution and independent verification remain open at this baseline.
+
+## Follow-up — TLS and configuration boundaries
+
+The preceding head `ec352d9` passed [V CI](https://github.com/techroy23/cfspeed/actions/runs/49314448253), including the offline benchmark and TLS rejection fixture, and all 31 reported workflow runs. CodeQL flagged the fixture SSL context; the follow-up explicitly requires TLS 1.2 or newer and separates unknown-CA, hostname-mismatch and trusted HTTPS positive-control cases. Malformed numeric config and empty-host/control-character URL cases now have explicit regression coverage; combined reserved payload accounting is checked. New-head CI and CodeQL verification remain pending. HTTP/2 positive fixture, SDK, full output I/O handling, dependency inventory/SBOM and independent release verification remain open. No stable promotion.
