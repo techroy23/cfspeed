@@ -42,3 +42,10 @@ fn test_empty_worker_slots_are_inert() {
  stopped[63]=1
  assert stopped[63]==1 && stopped[62]==0
 }
+
+fn test_curl_timeout_decimal_and_minimum() {
+ assert curl_timeout_arg(0.0001)=='0.001'
+ assert curl_timeout_arg(0.0011)=='0.002'
+ assert curl_timeout_arg(1.25)=='1.250'
+ assert curl_timeout_arg(86400)=='86400.000'
+}

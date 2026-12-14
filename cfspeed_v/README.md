@@ -49,3 +49,5 @@ Private workspace creation uses `mkdtemp` directly; random upload setup uses a s
 Sanitizer coverage exception: the pinned V runtime's bundled Boehm GC has an observed function-pointer mismatch in `gc.c`. CI excludes only function-type instrumentation for that vendor source file; all other checks remain enabled, with a negative control verifying that application-side function-type errors still fail. This does not repair the upstream runtime or establish leak safety. See the readiness evidence for disposition.
 
 Transfer workers use integer child PID ownership and bounded direct argv spawning, avoiding nullable V process handles. The sanitizer gate continues to instrument application code.
+
+On Ubuntu 24.04, install current security updates before use. V CI refreshes known affected runtime packages before compilation and checks the fixed revisions, then independently scans resolved source-package versions. Curl statistics are captured through a dedicated private child stdout file; response bodies still go to bounded files or /dev/null.

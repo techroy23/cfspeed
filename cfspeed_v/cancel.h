@@ -47,19 +47,19 @@ static int cfspeed_make_workdir(char *buffer, int capacity) {
     return (int)strlen(buffer);
 }
 /* Exact child ownership, bounded argument count, no shell or nullable V process handle. */
-static int cfspeed_spawn_child(char *const argv[]) {
+static int cfspeed_spawn_child(char *const argv[], const char *stats) {
     posix_spawn_file_actions_t actions;
     if (posix_spawn_file_actions_init(&actions)) return -1;
     int rc = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-    if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, stats ? stats : "/dev/null", stats ? O_WRONLY | O_CREAT | O_EXCL : O_WRONLY, 0600);
     if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
     pid_t pid = -1;
     if (!rc) rc = posix_spawn(&pid, argv[0], &actions, NULL, argv, environ);
     posix_spawn_file_actions_destroy(&actions);
     return rc ? -1 : (int)pid;
 }
-static int cfspeed_curl_spawn(void *raw, int count) {
-    if (!raw || count <= 0 || count > 126) return -1;
+static int cfspeed_curl_spawn(void *raw, int count, const char *stats) {
+    if (!raw || !stats || count <= 0 || count > 126) return -1;
     char **input = (char **)raw;
     char *argv[128];
     argv[0] = "/usr/bin/curl";
@@ -68,7 +68,7 @@ static int cfspeed_curl_spawn(void *raw, int count) {
         argv[i + 1] = input[i];
     }
     argv[count + 1] = NULL;
-    return cfspeed_spawn_child(argv);
+    return cfspeed_spawn_child(argv, stats);
 }
 /* -1 running; otherwise exact exit status, 128+signal, or 127 on wait failure. */
 static int cfspeed_child_poll(int pid) {
@@ -90,7 +90,7 @@ static int cfspeed_payload_spawn(const char *path, int size) {
     if (n < 0 || n >= (int)sizeof(count)) return -1;
     char *args[] = {"/usr/bin/dd", "if=/dev/urandom", output, "bs=64K", count,
                     "iflag=count_bytes,fullblock", "status=none", NULL};
-    return cfspeed_spawn_child(args);
+    return cfspeed_spawn_child(args, NULL);
 }
 /* 0 running, 1 successful, 2 unsuccessful, -1 wait failure. */
 static int cfspeed_payload_poll(int pid) {

@@ -15,7 +15,7 @@ fn C.cfspeed_payload_spawn(&char, int) int
 fn C.cfspeed_payload_poll(int) int
 fn C.cfspeed_payload_stop(int)
 fn C.cfspeed_payload_valid(&char, int) int
-fn C.cfspeed_curl_spawn(voidptr, int) int
+fn C.cfspeed_curl_spawn(voidptr, int, &char) int
 fn C.cfspeed_child_poll(int) int
 fn C.cfspeed_file_size(&char) i64
 fn check_cancel(cancelled fn () bool) ! {
@@ -129,13 +129,19 @@ pub fn size_arg(raw string) !int {
  if n<=0 || n>2147483647/f { return error('Invalid size') }
  return int(n*f)
 }
+// curl accepts decimal seconds; round upward to the next millisecond rather than
+// rounding a positive remaining phase budget to zero (curl treats zero as unlimited).
+fn curl_timeout_arg(seconds f64) string {
+ milliseconds:=i64(math.ceil(math.max(seconds,0.001)*1000))
+ return '${milliseconds/1000}.${(milliseconds%1000):03d}'
+}
 fn start_job(o Options,path string,mode string,t f64,payload string,id int,cancelled fn () bool,phase_limited bool) !Job {
  check_cancel(cancelled)!
  if t<=0 { return error('E_INVALID_CONFIG') }
  prefix := o.workdir+'/r'+id.str()
  stats := prefix+'.stats'
  body := prefix+'.body'
- mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--proxy','','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{http_version} %{local_ip} %{remote_ip}']
+ mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--proxy','','--max-time',curl_timeout_arg(t),'--header','Accept-Encoding: identity','--write-out','%{http_code} %{size_download} %{size_upload} %{time_total} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{http_version} %{local_ip} %{remote_ip}']
  if mode=='trace' { args << ['--max-filesize','65536','--output',body] }
  else {
   args << ['--output','/dev/null']
@@ -155,7 +161,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int,cance
  args << ['--',o.base+path]
  mut argv := []&char{cap:args.len}
  for arg in args { argv << arg.str }
- pid:=C.cfspeed_curl_spawn(argv.data,argv.len)
+ pid:=C.cfspeed_curl_spawn(argv.data,argv.len,stats.str)
  if pid<=0 { return error('E_RESOURCE') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
  return Job{pid:pid,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,phase_limited:if phase_limited { 1 } else { 0 },expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
@@ -185,10 +191,11 @@ fn (mut j Job) poll() int {
 fn (j Job) collect(code int) !Reply {
  if code==63 { return error('E_RESPONSE_LIMIT') }
  if code==18 { return error('E_RESPONSE_INVALID') }
- if code==23 || code==26 || code==27 || code==127 { return error('E_RESOURCE') }
+ if code==2 || code==23 || code==26 || code==27 || code==127 { return error('E_RESOURCE') }
  if code!=0 { return error('E_TRANSPORT') }
  stats_size:=C.cfspeed_file_size(j.stats.str)
- if stats_size<=0 || stats_size>1024 { return error('E_RESPONSE_INVALID') }
+ if stats_size<=0 { return error('E_RESOURCE') }
+ if stats_size>1024 { return error('E_RESPONSE_INVALID') }
  s := os.read_file(j.stats)!.trim_space().split(' ')
  if s.len!=11 { return error('E_RESPONSE_INVALID') }
  c := strconv.atoi(s[0]) or { return error('E_RESPONSE_INVALID') }
@@ -291,6 +298,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
     nonce:=o.workdir.all_after_last('/')+'-'+id.str()
     path:=if upload {'/__up?nocache='+nonce} else {'/__down?bytes='+o.down.str()+'&nocache='+nonce}
     remaining:=deadline-now()
+    if remaining<=0.002 { continue }
     slots[i]=start_job(o,path,if upload {'up'} else {'down'},math.min(o.timeout,remaining),payload,id,cancelled,remaining<=o.timeout) or {
      if err.msg()=='E_RESOURCE' { return err }
      if err.msg()=='E_CANCELLED' { return err }
@@ -319,8 +327,11 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
   if slots[pi].pid==0 && now()>=next_probe && deadline-now()>0.002 {
    next_probe=now()+0.5
    sequence[0] = sequence[0]+1
-   if j:=start_job(o,'/__down?bytes=0','head',math.min(o.timeout,deadline-now()),'',sequence[0],cancelled,true) {
-    slots[pi]=j
+   remaining:=deadline-now()
+   if remaining>0.002 {
+    if j:=start_job(o,'/__down?bytes=0','head',math.min(o.timeout,remaining),'',sequence[0],cancelled,remaining<=o.timeout) {
+     slots[pi]=j
+    }
    }
   }
   time.sleep(time.millisecond)
