@@ -38,6 +38,7 @@ jobs:
       - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- dist/cfspeed-v
+      - run: python cfspeed_v/test_config.py dist/cfspeed-v
       - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-v-linux

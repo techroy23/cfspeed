@@ -5,6 +5,7 @@ import time
 import json2
 import strconv
 import math
+import net
 
 struct Options {
 mut:
@@ -258,10 +259,8 @@ fn run() ! {
  }
  if o.http_version!='' && o.http_version!='1.1' && o.http_version!='2' { return error('Invalid options') }
  if o.bind_address!='' {
-  for ch in o.bind_address.bytes() {
-   if !((ch>=48 && ch<=57) || (ch>=65 && ch<=70) || (ch>=97 && ch<=102) || ch==46 || ch==58) { return error('Invalid options') }
-  }
-  if !o.bind_address.contains('.') && !o.bind_address.contains(':') { return error('Invalid options') }
+  net.parse_ip(o.bind_address) or { return error('Invalid options') }
+  if (o.family==4 && o.bind_address.contains(':')) || (o.family==6 && !o.bind_address.contains(':')) { return error('Invalid options') }
  }
  if o.up>268435456 { return error('Invalid size') }
  if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
