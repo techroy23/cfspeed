@@ -169,7 +169,9 @@ fn (mut j Job) poll() int {
  return -1
 }
 fn (j Job) collect(code int) !Reply {
- if code!=0 { return error('HTTP failure') }
+ if code==63 { return error('E_RESPONSE_LIMIT') }
+ if code==18 { return error('E_RESPONSE_INVALID') }
+ if code!=0 { return error('E_TRANSPORT') }
  if os.file_size(j.stats)>1024 { return error('E_RESPONSE_INVALID') }
  s := os.read_file(j.stats)!.trim_space().split(' ')
  if s.len!=11 { return error('HTTP failure') }
@@ -222,6 +224,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64) !P
  mut next_probe:=start+0.5
  mut values:=[]f64{}
  mut result:=Phase{}
+ mut failure:='E_TRANSPORT'
  mut limit:=if o.adaptive {1} else {o.parallel}
  mut next_growth:=start+0.5
  mut window_bytes:=i64(0)
@@ -248,6 +251,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64) !P
     code:=slots[i].poll()
     if code!=-1 {
      reply:=slots[i].collect(code) or {
+      if err.msg()=='E_RESPONSE_LIMIT' || (err.msg()=='E_RESPONSE_INVALID' && failure!='E_RESPONSE_LIMIT') { failure=err.msg() }
       slots[i].dispose()
       running[i]=false
       stopped[i]=true
@@ -303,7 +307,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64) !P
   }
   time.sleep(time.millisecond)
  }
- if result.bytes<=0 { return error('Zero bytes') }
+ if result.bytes<=0 { return error(failure) }
  elapsed:=now()-start
  if !(elapsed>0 && elapsed<=86401000) { return error('E_INVALID_RESULT') }
  result.mbps=f64(result.bytes)*8/elapsed/1e6
@@ -311,7 +315,8 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64) !P
  result.loaded=median(values)
  return result
 }
-fn run() ! {
+fn run(mut stage []string) ! {
+ stage[0]='config'
  mut o:=Options{}
  mut i:=1
  for i<os.args.len {
@@ -352,6 +357,7 @@ fn run() ! {
  if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
  if !(o.base.starts_with('http://') || o.base.starts_with('https://')) || o.base.contains_any('@?# \r\n\t') { return error('Invalid URL') }
  o.base=o.base.trim_right('/')
+ stage[0]='setup'
  tmp:=os.exec_opt(['mktemp', '-d', '/tmp/cfspeed-v-XXXXXXXX'])!
  if tmp.exit_code!=0 { return error('Temporary directory failure') }
  o.workdir=tmp.output.trim_space()
@@ -379,6 +385,7 @@ fn run() ! {
  mut colo:=''
  mut server:='unknown'
  mut seq:=[1]
+ stage[0]='discovery'
  if r:=request(o,'/cdn-cgi/trace','trace',o.timeout,seq[0]) {
   for l in r.trace.split_into_lines() {
    if l.starts_with('colo=') { colo=l[5..].trim_space() }
@@ -390,6 +397,7 @@ fn run() ! {
   server='unknown'
   eprintln('cfspeed WARN W_DISCOVERY_INVALID port=v phase=discovery reason=invalid_or_missing_identifier')
  }
+ stage[0]='latency'
  mut idle:=[]f64{}
  mut dns:=[]f64{}
  mut connect:=[]f64{}
@@ -405,7 +413,9 @@ fn run() ! {
  if idle.len==0 { return error('No probes') }
  m:=median(idle)
  j:=median(idle.map(math.abs(it-m)))
+ stage[0]='download'
  d:=phase(o,false,payload,mut seq,if o.data_cap>0 {o.data_cap-i64(o.up)} else {i64(0)})!
+ stage[0]='upload'
  u:=phase(o,true,payload,mut seq,if o.data_cap>0 {o.data_cap-d.reserved} else {i64(0)})!
  check_cancel()!
  if d.failed+u.failed>0 { eprintln('cfspeed WARN W_PARTIAL_WORKERS port=v phase=transfer count='+(d.failed+u.failed).str()) }
@@ -415,7 +425,8 @@ fn run() ! {
 }
 fn main() {
  if C.cfspeed_install_signals()!=0 { eprintln('cfspeed ERROR E_RESOURCE port=v phase=setup reason=signal_setup'); exit(1) }
- run() or {
+ mut stage:=['setup']
+ run(mut stage) or {
   code:=match err.msg() {
    'E_CANCELLED' { 'E_CANCELLED' }
    'E_ARITHMETIC' { 'E_ARITHMETIC' }
@@ -427,7 +438,7 @@ fn main() {
    'Zero bytes','No probes','HTTP failure','E_TRANSPORT' { 'E_TRANSPORT' }
    else { 'E_UNEXPECTED' }
   }
-  eprintln('cfspeed ERROR '+code+' port=v phase=run reason=operation_failed')
+  eprintln('cfspeed ERROR '+code+' port=v phase='+stage[0]+' reason=operation_failed')
   exit(1)
  }
 }

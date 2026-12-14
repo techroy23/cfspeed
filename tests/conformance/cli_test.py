@@ -103,7 +103,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             return
         self.reply(503 if self.server.fail else 200,b"x"*65537 if self.server.resource_mode=="oversized-upload-response" else b"ok")
 
-def check(command, resource_gates=False, diagnostic_gates=False):
+def check(command, resource_gates=False, diagnostic_gates=False, discovery_warning_port=None):
     server = StrictFixtureServer(("127.0.0.1",0),Fixture)
     thread = threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
@@ -164,7 +164,11 @@ def check(command, resource_gates=False, diagnostic_gates=False):
             for mode in ("oversized-trace","unsafe-trace"):
                 server.resource_mode=mode
                 p=subprocess.run(command+args,cwd=ROOT,capture_output=True,text=True,timeout=40)
-                assert p.returncode==0 and not p.stderr.strip(),(mode,p.returncode,p.stdout,p.stderr)
+                assert p.returncode==0,(mode,p.returncode,p.stdout,p.stderr)
+                if discovery_warning_port is None:
+                    assert not p.stderr.strip(), (mode,p.stderr)
+                else:
+                    assert p.stderr.strip()==f'cfspeed WARN W_DISCOVERY_INVALID port={discovery_warning_port} phase=discovery reason=invalid_or_missing_identifier', (mode,p.stderr)
                 result=json.loads(p.stdout)
                 jsonschema.validate(result,SCHEMA,format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER)
                 # Both absent/empty and the historical Python "unknown" sentinel are safe.
