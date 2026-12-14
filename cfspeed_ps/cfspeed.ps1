@@ -110,83 +110,19 @@ public static class CfspeedStreaming
   finally{$entry.Cancel.Dispose()}
  }
  $stamp=[DateTimeOffset]::UtcNow.ToString('o');$colo='';$server='unknown'
- try{$trace=Finish-Request (Start-Request 'GET' '/cdn-cgi/trace' $null $timeout);foreach($l in ([Text.Encoding]::UTF8.GetString($trace.Body) -split '\r?\n')){if($l.StartsWith('colo=')){$v=$l.Substring(5).Trim();if($v -cmatch '^[A-Za-z0-9_.-]{1,64}}}catch{}
- $idle=[Collections.Generic.List[double]]::new()
- for($i=0;$i -lt $samples;$i++){try{$r=Finish-Request (Start-Request 'HEAD' '/__down?bytes=0' $null $timeout);$idle.Add($r.Latency)}catch{}}
- if($idle.Count -eq 0){throw 'All latency probes failed'}
- $lat=Median $idle;$jit=Median @($idle | ForEach-Object {[math]::Abs($_-$lat)})
- function Phase([bool]$upload){
-  $payload=$null;if($upload){$payload=[byte[]]::new($up);[Security.Cryptography.RandomNumberGenerator]::Fill($payload)}
-  $active=@{};$loaded=[Collections.Generic.List[double]]::new();$total=[long]0;$failed=0
-  $start=Seconds-Now;$end=$start+$duration;$nextProbe=$start+.5;$id=[guid]::NewGuid().ToString('N')
-  function Launch([int]$slot){
-   $remain=$end-(Seconds-Now);if($remain -lt .002){return}
-   $n=$id+'-'+[guid]::NewGuid().ToString('N')
-   if($slot -eq -1){$active[$slot]=Start-Request 'HEAD' '/__down?bytes=0' $null ([math]::Min($remain,$timeout))}
-   elseif($upload){$active[$slot]=Start-Request 'POST' ("/__up?nocache=$n") $payload ([math]::Min($remain,$timeout))}
-   else{$active[$slot]=Start-Request 'GET' ("/__down?bytes=$down&nocache=$n") $null ([math]::Min($remain,$timeout))}
-  }
-  try{
-   for($slot=0;$slot -lt $parallel;$slot++){Launch $slot}
-   while($active.Count -gt 0){
-    foreach($slot in @($active.Keys)){
-     $entry=$active[$slot];if(-not $entry.Task.IsCompleted){continue}
-     $active.Remove($slot)
-     try{$r=Finish-Request $entry;if($slot -eq -1){$loaded.Add($r.Latency)}else{if($upload){$total+=$payload.LongLength}else{$total+=$r.Bytes};Launch $slot}}
-     catch{if($slot -ge 0 -and (Seconds-Now) -lt $end-.002){$failed++}}
-    }
-    $now=Seconds-Now
-    if($now -ge $nextProbe -and $now -lt $end-.002 -and -not $active.ContainsKey(-1) -and $active.Count -gt 0){Launch -1;$nextProbe=$now+.5}
-    if($active.Count -gt 0){Start-Sleep -Milliseconds 1}
+ try {
+  $trace=Finish-Request (Start-Request 'GET' '/cdn-cgi/trace' $null $timeout)
+  foreach($l in ([Text.Encoding]::UTF8.GetString($trace.Body) -split '\r?\n')){
+   if($l.StartsWith('colo=')){
+    $v=$l.Substring(5).Trim()
+    if($v -cmatch '\A[A-Za-z0-9_.-]{1,64}\z'){$colo=$v}
    }
-  }finally{foreach($entry in $active.Values){$entry.Cancel.Cancel();try{[void](Finish-Request $entry)}catch{}}}
-  $elapsed=(Seconds-Now)-$start;if($total -eq 0){throw 'Zero successful transfer bytes'}
-  return @{Bytes=$total;Mbps=$total*8.0/$elapsed/1e6;Loaded=(Median $loaded);Failed=$failed}
- }
- $d=Phase $false;$u=Phase $true
- $result=[ordered]@{download_mbps=$d.Mbps;upload_mbps=$u.Mbps;latency_ms=$lat;jitter_ms=$jit;loaded_latency_ms=$d.Loaded;upload_loaded_latency_ms=$u.Loaded;colo=$colo;server=$server;timestamp=$stamp;download_bytes=$d.Bytes;upload_bytes=$u.Bytes;parallel_streams=$parallel;failed_streams=$d.Failed+$u.Failed}
- if($json){$result|ConvertTo-Json}else{Write-Output ("Download: {0:F2} Mbps; Upload: {1:F2} Mbps; Latency: {2:F2} ms; Colo: {3}" -f $d.Mbps,$u.Mbps,$lat,$colo)}
-}catch{[Console]::Error.WriteLine('Speed test failed (check options, proxy and connectivity)');exit 1}
-finally{if($null -ne $http){$http.Dispose()}}
-){$colo=$v}};if($l.StartsWith('loc=')){$v=$l.Substring(4).Trim();if($v -cmatch '^[A-Za-z0-9_.-]{1,64}}}catch{}
- $idle=[Collections.Generic.List[double]]::new()
- for($i=0;$i -lt $samples;$i++){try{$r=Finish-Request (Start-Request 'HEAD' '/__down?bytes=0' $null $timeout);$idle.Add($r.Latency)}catch{}}
- if($idle.Count -eq 0){throw 'All latency probes failed'}
- $lat=Median $idle;$jit=Median @($idle | ForEach-Object {[math]::Abs($_-$lat)})
- function Phase([bool]$upload){
-  $payload=$null;if($upload){$payload=[byte[]]::new($up);[Security.Cryptography.RandomNumberGenerator]::Fill($payload)}
-  $active=@{};$loaded=[Collections.Generic.List[double]]::new();$total=[long]0;$failed=0
-  $start=Seconds-Now;$end=$start+$duration;$nextProbe=$start+.5;$id=[guid]::NewGuid().ToString('N')
-  function Launch([int]$slot){
-   $remain=$end-(Seconds-Now);if($remain -lt .002){return}
-   $n=$id+'-'+[guid]::NewGuid().ToString('N')
-   if($slot -eq -1){$active[$slot]=Start-Request 'HEAD' '/__down?bytes=0' $null ([math]::Min($remain,$timeout))}
-   elseif($upload){$active[$slot]=Start-Request 'POST' ("/__up?nocache=$n") $payload ([math]::Min($remain,$timeout))}
-   else{$active[$slot]=Start-Request 'GET' ("/__down?bytes=$down&nocache=$n") $null ([math]::Min($remain,$timeout))}
-  }
-  try{
-   for($slot=0;$slot -lt $parallel;$slot++){Launch $slot}
-   while($active.Count -gt 0){
-    foreach($slot in @($active.Keys)){
-     $entry=$active[$slot];if(-not $entry.Task.IsCompleted){continue}
-     $active.Remove($slot)
-     try{$r=Finish-Request $entry;if($slot -eq -1){$loaded.Add($r.Latency)}else{if($upload){$total+=$payload.LongLength}else{$total+=$r.Bytes};Launch $slot}}
-     catch{if($slot -ge 0 -and (Seconds-Now) -lt $end-.002){$failed++}}
-    }
-    $now=Seconds-Now
-    if($now -ge $nextProbe -and $now -lt $end-.002 -and -not $active.ContainsKey(-1) -and $active.Count -gt 0){Launch -1;$nextProbe=$now+.5}
-    if($active.Count -gt 0){Start-Sleep -Milliseconds 1}
+   if($l.StartsWith('loc=')){
+    $v=$l.Substring(4).Trim()
+    if($v -cmatch '\A[A-Za-z0-9_.-]{1,64}\z'){$server=$v}
    }
-  }finally{foreach($entry in $active.Values){$entry.Cancel.Cancel();try{[void](Finish-Request $entry)}catch{}}}
-  $elapsed=(Seconds-Now)-$start;if($total -eq 0){throw 'Zero successful transfer bytes'}
-  return @{Bytes=$total;Mbps=$total*8.0/$elapsed/1e6;Loaded=(Median $loaded);Failed=$failed}
- }
- $d=Phase $false;$u=Phase $true
- $result=[ordered]@{download_mbps=$d.Mbps;upload_mbps=$u.Mbps;latency_ms=$lat;jitter_ms=$jit;loaded_latency_ms=$d.Loaded;upload_loaded_latency_ms=$u.Loaded;colo=$colo;server=$server;timestamp=$stamp;download_bytes=$d.Bytes;upload_bytes=$u.Bytes;parallel_streams=$parallel;failed_streams=$d.Failed+$u.Failed}
- if($json){$result|ConvertTo-Json}else{Write-Output ("Download: {0:F2} Mbps; Upload: {1:F2} Mbps; Latency: {2:F2} ms; Colo: {3}" -f $d.Mbps,$u.Mbps,$lat,$colo)}
-}catch{[Console]::Error.WriteLine('Speed test failed (check options, proxy and connectivity)');exit 1}
-finally{if($null -ne $http){$http.Dispose()}}
-){$server=$v}}}}catch{}
+  }
+ }catch{}
  $idle=[Collections.Generic.List[double]]::new()
  for($i=0;$i -lt $samples;$i++){try{$r=Finish-Request (Start-Request 'HEAD' '/__down?bytes=0' $null $timeout);$idle.Add($r.Latency)}catch{}}
  if($idle.Count -eq 0){throw 'All latency probes failed'}
