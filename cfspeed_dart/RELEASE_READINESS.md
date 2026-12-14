@@ -23,9 +23,16 @@ Historical tracker snapshot (not current certification):
 - [ ] Verify 2xx-only accounting, no redirect/fallback, no compression where supported, truncated/oversized responses, early upload acknowledgement and zero-success failures.
 - [ ] Validate configuration before traffic or allocation; test empty, repeated, contradictory, unsupported, signed, huge and nonfinite inputs.
 
+## Cross-language feature parity (mandatory)
+
+- [ ] Compare this port against the shared contract and all other implementations; implement the same or functionally equivalent measurement features, options, output fields, diagnostics and SDK capabilities where applicable. Keep APIs idiomatic; identical internal architecture is not required.
+- [ ] Maintain a capability comparison covering implemented, partial, unsupported and pending features; record equivalent behavior and regression evidence. Non-proxy gaps require implementation or explicit owner-approved deferral.
+- [ ] Assess HTTP, HTTPS-to-proxy, SOCKS5, authentication and proxy DNS individually. Proxy support is an owner-approved optional capability when safe implementation is not feasible; document the specific limitation and reason in the port README and capability comparison. No additional approval is required solely for this proxy exception.
+- [ ] For unsupported proxy options, verify clear rejection before networking, no silent direct fallback or environment bypass. For supported options, prove actual routing, TLS and credential safety. The proxy exception does not waive any security, resource or diagnostic gate.
+
 ## Requested feature roadmap
 
-Each item requires implementation and tests or explicit owner-approved deferral with documented capability limits; do not silently advertise unsupported features.
+Each non-proxy item requires implementation and tests or explicit owner-approved deferral with documented capability limits. Proxy limitations follow the owner-approved exception above; do not silently advertise unsupported features.
 
 - [ ] IPv4/IPv6 selection and source-address binding, including DNS/address-family behavior.
 - [ ] HTTP protocol selection with capability validation and negotiated-protocol evidence.

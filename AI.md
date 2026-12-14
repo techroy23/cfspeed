@@ -35,3 +35,7 @@ Implement the shared [diagnostic contract](specs/diagnostics.md) in every port b
 ## Per-language release-readiness checklists
 
 Before changing a port, read its `RELEASE_READINESS.md` via the [checklist index](docs/release-readiness/README.md). Update evidence only after verification; keep mandatory gates open until proven. Use per-language CI workflows; shared tests/specifications trigger all affected languages. Documentation-only changes do not require language CI unless they alter shared test/spec inputs.
+
+## Feature parity policy
+
+All ports must offer the same or functionally equivalent features with idiomatic APIs. Document capability gaps and evidence. Proxy protocols are optional where safe implementation is infeasible; document each unsupported capability and reject explicit unsupported proxy requests before networking, never fall back to direct access. Supported proxy routes must be verified. Other feature deferrals require owner approval; security gates remain mandatory.

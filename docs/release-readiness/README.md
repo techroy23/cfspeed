@@ -36,3 +36,7 @@ All 30 ports remain gated. Individual checklists are canonical work queues; hist
 | R | [Checklist](../../cfspeed_r/RELEASE_READINESS.md) | [Workflow](../../.github/workflows/ci-r.yml) |
 
 See [security audit](../../SECURITY_AUDIT.md), [stability tracker](../../STABILITY_TRACKER.md), [roadmap](../../PROJECT.md) and [diagnostics](../../specs/diagnostics.md). Existing batch documents remain unchanged.
+
+## Feature parity policy
+
+All ports must offer the same or functionally equivalent features with idiomatic APIs. Document capability gaps and evidence. Proxy protocols are optional where safe implementation is infeasible; document each unsupported capability and reject explicit unsupported proxy requests before networking, never fall back to direct access. Supported proxy routes must be verified. Other feature deferrals require owner approval; security gates remain mandatory.

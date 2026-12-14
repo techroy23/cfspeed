@@ -7,7 +7,7 @@ A Cloudflare-based network speed test with **30 independent language implementat
 
 Measure download and upload throughput, idle latency, jitter, latency under load, and Cloudflare edge information using `speed.cloudflare.com`. Results can be printed for humans or returned as JSON for automation.
 
-> Go and Python are the original implementations; the other ports are experimental. They target the same measurement contract, but defaults, proxy behavior, resource consumption and measurement accuracy are not yet identical. See [known gaps](PROJECT.md).
+> All 30 implementations target the same measurement and feature contract. Release-readiness verification is ongoing for every language; defaults, transport capabilities and measurement behavior may still differ. See the [per-language readiness checklists](docs/release-readiness/README.md).
 
 ## Quick start
 
@@ -124,9 +124,9 @@ dart compile exe cfspeed_dart/main.dart -o dist/cfspeed-dart
 ./dist/cfspeed-dart --duration 5 --json
 ```
 
-### Existing package installation
+### Package installation
 
-The original Go and Python packages have their own distribution paths:
+Package installation is currently available for Go and Python:
 
 ```bash
 # Go CLI (requires Go toolchain)
@@ -136,7 +136,7 @@ go install github.com/techroy23/cfspeed/cfspeed_go/cmd/cfspeed@latest
 python -m pip install cfspeed
 ```
 
-Both install a command named `cfspeed`; choose one or use separate environments to avoid PATH conflicts. Published package versions may lag behind this repository. The experimental ports are source builds, not published registry packages. See [Go SDK usage](cfspeed_go/README.md) and [Python API usage](cfspeed_py/README.md).
+Both install a command named `cfspeed`; choose one or use separate environments to avoid PATH conflicts. Published package versions may lag behind this repository. Other implementations are currently distributed as source, not published registry packages. See [Go SDK usage](cfspeed_go/README.md) and [Python API usage](cfspeed_py/README.md).
 
 ## Common options
 
@@ -201,6 +201,8 @@ The [JSON schema](specs/result.schema.json) defines the required and optional fi
 
 ## Proxy and transport support
 
+Feature parity is the goal across all languages. Proxy protocols are optional where safe implementation is infeasible; unsupported options must be documented and rejected without direct fallback.
+
 Do not assume that supplying a proxy URL guarantees traffic traverses it. The following table describes implementation intent, **not verified proxy integration**.
 
 | Ports | Configured transport capability |
@@ -219,8 +221,8 @@ TLS verification is enabled by default. Do not disable it unless intentionally t
 
 [GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 37 jobs across 30 languages, including six .NET targets and multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending. .NET 6–9 are legacy compatibility targets, not vendor-maintained or security-supported runtimes. Prefer .NET 10 or 11.
 
-- Tests for original Go/Python ports and Node.js/Rust unit tests.
-- Shared loopback fixture for experimental CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
+- Language-native unit tests where available, including Go, Python, Node.js and Rust.
+- Shared loopback fixture for language CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
 - Build artifacts for selected compiled ports and Python distributions. Download them from successful workflow runs; artifacts are not public registry releases.
 - Weekly Dependabot checks for GitHub Actions, Rust and Python dependency updates. Separate vulnerability checks run in the security workflow.
 
@@ -237,7 +239,7 @@ cargo test --manifest-path cfspeed_rs/Cargo.toml
 python tests/conformance/cli_test.py -- node cfspeed_js/cli.js
 ```
 
-Other experimental CLI test commands are in [per-language workflows](.github/workflows/). Automated tests are intended to avoid real speed-test traffic. Passing smoke tests does not establish production readiness, valid proxy routing, cross-platform compatibility or benchmark equivalence.
+Additional CLI test commands are in [per-language workflows](.github/workflows/). Automated tests are intended to avoid real speed-test traffic. Passing smoke tests does not establish production readiness, valid proxy routing, cross-platform compatibility or benchmark equivalence.
 
 ## FAQ
 
@@ -245,13 +247,13 @@ Other experimental CLI test commands are in [per-language workflows](.github/wor
 
 **Can I use this behind NAT or CGNAT?** Generally yes; outbound HTTP(S) is sufficient, subject to network policy.
 
-**Which implementation should I use?** Choose the runtime you already have. Go and Python are the original ports, while the other twenty-eight remain experimental. No cross-language performance winner has been established.
+**Which implementation should I use?** Choose the runtime you already have. All 30 ports are subject to the same release-readiness policy. Consult the per-language guide for supported capabilities. No cross-language performance winner has been established.
 
 **Does it collect my IP address?** Requests go to the configured speed-test endpoint, whose operator can see your source IP. The project does not claim anonymity.
 
-## Language roadmap
+## Language support and roadmap
 
-All 30 planned ports now have source. See the [language inventory](PROJECT.md#language-inventory) for verification status. Cross-platform builds, proxy parity and binary releases are separate milestones.
+All 30 language implementations have source. See the [language inventory](PROJECT.md#language-inventory) for verification status. Cross-platform builds, proxy parity and binary releases are separate milestones.
 
 ## Reporting bugs or unusual results
 
@@ -269,7 +271,7 @@ The [shared diagnostic contract](specs/diagnostics.md) is a release-readiness re
 - [Contributor / AI guide](AI.md)
 - [GitHub Actions workflows](.github/workflows/)
 
-Each language directory contains its own usage and transport notes. Contributions should preserve independent implementations and test against the shared contract.
+Each language directory contains its own usage, transport notes and release-readiness checklist. Contributions should preserve independent implementations and test against the shared contract.
 
 ## License
 
