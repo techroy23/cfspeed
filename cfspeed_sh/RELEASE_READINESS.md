@@ -1,6 +1,6 @@
 # Bash release readiness
 
-Status: **not approved for stable release**. Unchecked means evidence or implementation is outstanding, not necessarily absent. Historical audit observations are not assertions of current defects.
+Status: **Pending — not yet approved for stable release.** Previous implementation and test evidence is retained; V is currently the only stable port.
 
 Source: `cfspeed_sh/cfspeed.sh`. [Usage](README.md) · [CI](../.github/workflows/ci-bash.yml) · [Audit](../SECURITY_AUDIT.md) · [Tracker](../STABILITY_TRACKER.md) · [Batch plans](../docs/release-readiness/README.md).
 

@@ -1,4 +1,6 @@
 # Java (experimental CLI)
+
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
 JDK 21, standard library only.
     javac -d /tmp/cfspeed-java cfspeed_java/Main.java
     java -cp /tmp/cfspeed-java Main --duration 5 --json

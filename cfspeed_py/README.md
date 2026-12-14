@@ -1,5 +1,7 @@
 # cfspeed
 
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
+
 > Cloudflare speed test library for Python.
 >
 > `pip install cfspeed`

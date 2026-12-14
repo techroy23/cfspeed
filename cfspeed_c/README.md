@@ -1,5 +1,7 @@
 # C (experimental CLI)
 
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
+
 Linux/POSIX, C11, pthreads and libcurl development headers.
 
 ```sh

@@ -22,42 +22,42 @@ cfspeed is a multi-language SDK and CLI for Cloudflare connection diagnostics. A
 
 ## Language inventory
 
-This is the canonical language tracker. Source availability is separate from CI verification; check the latest pull request and raw CI logs before claiming a port has passed. Every language is subject to the same release-readiness criteria. Historical CI results are not stable approval. Placeholder directories do not count as implementations.
+This is the canonical language tracker. **Release status: 1/30 stable — V; 29/30 pending.** Source availability is separate from CI verification; check the latest pull request and raw CI logs before claiming a port has passed. Every language is subject to the same release-readiness criteria. Historical CI results are not stable approval. Placeholder directories do not count as implementations.
 
 | Language | Directory | Status |
 |---|---|---|
-| Go | [`cfspeed_go/`](cfspeed_go/README.md) | source available |
-| Python | [`cfspeed_py/`](cfspeed_py/README.md) | source available |
-| JavaScript | [`cfspeed_js/`](cfspeed_js/README.md) | source available |
-| Rust | [`cfspeed_rs/`](cfspeed_rs/README.md) | source available |
-| C# | [`cfspeed_cs/`](cfspeed_cs/README.md) | source available |
-| Bash | [`cfspeed_sh/`](cfspeed_sh/README.md) | source available |
-| C++ | [`cfspeed_cpp/`](cfspeed_cpp/README.md) | source available |
-| Zig | [`cfspeed_zig/`](cfspeed_zig/README.md) | source available |
-| PHP | [`cfspeed_php/`](cfspeed_php/README.md) | source available |
-| Java | [`cfspeed_java/`](cfspeed_java/README.md) | source available |
-| PowerShell | [`cfspeed_ps/`](cfspeed_ps/README.md) | source available |
-| Kotlin | [`cfspeed_kt/`](cfspeed_kt/README.md) | source available |
-| Swift | [`cfspeed_swift/`](cfspeed_swift/README.md) | source available |
-| Dart | [`cfspeed_dart/`](cfspeed_dart/README.md) | source available |
-| Ruby | [`cfspeed_rb/`](cfspeed_rb/README.md) | source available |
-| C | [`cfspeed_c/`](cfspeed_c/README.md) | passed PR #5 CI audit |
-| Nim | [`cfspeed_nim/`](cfspeed_nim/README.md) | passed PR #5 CI audit |
-| D | [`cfspeed_d/`](cfspeed_d/README.md) | passed PR #5 CI audit |
-| Crystal | [`cfspeed_cr/`](cfspeed_cr/README.md) | passed PR #5 CI audit |
-| Lua | [`cfspeed_lua/`](cfspeed_lua/README.md) | passed PR #5 CI audit |
-| V | [`cfspeed_v/`](cfspeed_v/README.md) | passed PR #6 CI audit |
-| Odin | [`cfspeed_odin/`](cfspeed_odin/README.md) | passed PR #6 CI audit |
-| Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | passed PR #6 CI audit |
-| OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | passed PR #6 CI audit |
-| Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | passed PR #6 CI audit |
-| Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | passed PR #7 smoke tests; release audit pending |
-| Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | passed PR #7 smoke tests; release audit pending |
-| Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | passed PR #7 smoke tests; release audit pending |
-| Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | passed PR #7 smoke tests; release audit pending |
-| R | [`cfspeed_r/`](cfspeed_r/README.md) | passed PR #7 smoke tests; release audit pending |
+| Go | [`cfspeed_go/`](cfspeed_go/README.md) | Pending — source available |
+| Python | [`cfspeed_py/`](cfspeed_py/README.md) | Pending — source available |
+| JavaScript | [`cfspeed_js/`](cfspeed_js/README.md) | Pending — source available |
+| Rust | [`cfspeed_rs/`](cfspeed_rs/README.md) | Pending — source available |
+| C# | [`cfspeed_cs/`](cfspeed_cs/README.md) | Pending — source available |
+| Bash | [`cfspeed_sh/`](cfspeed_sh/README.md) | Pending — source available |
+| C++ | [`cfspeed_cpp/`](cfspeed_cpp/README.md) | Pending — source available |
+| Zig | [`cfspeed_zig/`](cfspeed_zig/README.md) | Pending — source available |
+| PHP | [`cfspeed_php/`](cfspeed_php/README.md) | Pending — source available |
+| Java | [`cfspeed_java/`](cfspeed_java/README.md) | Pending — source available |
+| PowerShell | [`cfspeed_ps/`](cfspeed_ps/README.md) | Pending — source available |
+| Kotlin | [`cfspeed_kt/`](cfspeed_kt/README.md) | Pending — source available |
+| Swift | [`cfspeed_swift/`](cfspeed_swift/README.md) | Pending — source available |
+| Dart | [`cfspeed_dart/`](cfspeed_dart/README.md) | Pending — source available |
+| Ruby | [`cfspeed_rb/`](cfspeed_rb/README.md) | Pending — source available |
+| C | [`cfspeed_c/`](cfspeed_c/README.md) | Pending — passed PR #5 CI audit |
+| Nim | [`cfspeed_nim/`](cfspeed_nim/README.md) | Pending — passed PR #5 CI audit |
+| D | [`cfspeed_d/`](cfspeed_d/README.md) | Pending — passed PR #5 CI audit |
+| Crystal | [`cfspeed_cr/`](cfspeed_cr/README.md) | Pending — passed PR #5 CI audit |
+| Lua | [`cfspeed_lua/`](cfspeed_lua/README.md) | Pending — passed PR #5 CI audit |
+| V | [`cfspeed_v/`](cfspeed_v/README.md) | **Stable** (PR #35; Ubuntu 24.04 x86_64) |
+| Odin | [`cfspeed_odin/`](cfspeed_odin/README.md) | Pending — passed PR #6 CI audit |
+| Free Pascal | [`cfspeed_pas/`](cfspeed_pas/README.md) | Pending — passed PR #6 CI audit |
+| OCaml | [`cfspeed_ml/`](cfspeed_ml/README.md) | Pending — passed PR #6 CI audit |
+| Haskell | [`cfspeed_hs/`](cfspeed_hs/README.md) | Pending — passed PR #6 CI audit |
+| Elixir | [`cfspeed_ex/`](cfspeed_ex/README.md) | Pending — passed PR #7 smoke tests; release audit pending |
+| Erlang | [`cfspeed_erl/`](cfspeed_erl/README.md) | Pending — passed PR #7 smoke tests; release audit pending |
+| Julia | [`cfspeed_jl/`](cfspeed_jl/README.md) | Pending — passed PR #7 smoke tests; release audit pending |
+| Perl | [`cfspeed_pl/`](cfspeed_pl/README.md) | Pending — passed PR #7 smoke tests; release audit pending |
+| R | [`cfspeed_r/`](cfspeed_r/README.md) | Pending — passed PR #7 smoke tests; release audit pending |
 
-Current source implementations: 30. Cross-platform builds and binary releases are separate milestones, not additional languages.
+Current source implementations: 30; stable: 1 (V); pending: 29. Cross-platform builds and binary releases are separate milestones, not additional languages.
 
 ## Existing gaps found by source inspection
 
@@ -82,6 +82,8 @@ One C# implementation targets .NET 6, 7, 8, 9, 10 and 11; each gets a Linux conf
 
 ## Stable promotion work
 
+- [x] V: owner-approved stable for the verified Ubuntu 24.04 x86_64 configuration; [CI evidence](https://github.com/techroy23/cfspeed/actions/runs/49339110401). Remaining ports pending.
+
 - [x] First hardening batch and .NET 6–11 compatibility merged (#8, #9).
 - [ ] Resource/response hardening for JavaScript, Rust, C# and targeted negative tests (next candidate PR).
 - [ ] Apply equivalent limits/streaming and cleanup to remaining ports.
@@ -98,7 +100,7 @@ The diagnostic and triple-check gates apply retroactively to every port, without
 
 ## Individual release-readiness work queues
 
-See the [30 per-language checklists](docs/release-readiness/README.md) for feature, security, diagnostic and verification gates. Historical findings and tracker entries are retained; no stable promotion is implied.
+See the [30 per-language checklists](docs/release-readiness/README.md) for feature, security, diagnostic and verification gates. Historical findings and tracker entries are retained; only V has owner-approved stable status.
 
 Feature parity is mandatory across all ports; proxy support is optional where safe implementation is infeasible, with documented limitations and fail-closed behavior. Other feature deferrals require owner approval. See [individual checklists](docs/release-readiness/README.md).
 

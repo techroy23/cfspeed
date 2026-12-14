@@ -1,5 +1,7 @@
 # Node.js cfspeed (experimental)
 
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
+
 Node.js 22+ (maintained releases); no third-party dependencies. Not published to npm.
 
     node cfspeed_js/cli.js --duration 5 --parallel 4 --json

@@ -1,5 +1,7 @@
 # Release-readiness audit (initial static pass, 2026-12-14)
 
+**Current release status: V stable (owner-approved, scoped Ubuntu 24.04 x86_64); remaining 29 languages pending.** See [LANGUAGE_QUEUE.md](LANGUAGE_QUEUE.md) and [STABILITY_TRACKER.md](STABILITY_TRACKER.md).
+
 Baseline: main cced1d70e3381d5afcca813af4f6dd39cb14849d, 30 implementations. PR #7 passed 32 Linux CI jobs; this does not establish production readiness. This review covers the source-level transport, option parsing, timing, resource and dependency patterns of all 30 ports, not exhaustive line-by-line verification, dynamic fuzzing or a CVE certification. The initial hardening changes are candidates until CI and the relevant regression tests pass.
 
 ## Threat model
@@ -158,8 +160,12 @@ Candidate: Java bounded Flow response subscriber (also bounds trace completion b
 
 ## Retroactive diagnostic rollout: Go, Python and JavaScript
 
-Reopen previously hardened ports under the same diagnostic contract. Candidate changes add SDK final result validation, bounded safe CLI error codes and phases, response-limit classification and arithmetic guards where applicable, plus the shared fatal diagnostic test on all three ports. Java and PHP passed the new fatal fixture on #17 before its unrelated Haskell APT 403 failure. Other ports remain pending in STABILITY_TRACKER.md. Nonfatal warning diagnostics and output-I/O fault injection still open. No port has completed the mandatory three-pass review.
+Reopen previously hardened ports under the same diagnostic contract. Candidate changes add SDK final result validation, bounded safe CLI error codes and phases, response-limit classification and arithmetic guards where applicable, plus the shared fatal diagnostic test on all three ports. Java and PHP passed the new fatal fixture on #17 before its unrelated Haskell APT 403 failure. Other ports remain pending in STABILITY_TRACKER.md. Nonfatal warning diagnostics and output-I/O fault injection still open. At the time of this historical entry, no port had completed the mandatory three-pass review.
 
 ### #18 Node.js diagnostic compatibility fix
 
 The Node 24 unit test rejected the code-only Error.message (E_TRANSPORT), which removed the historical descriptive zero-successful-bytes message. Preserve safe fixed SDK error messages separately from the structured code/phase. The CLI continues emitting only the redacted code and phase. Retain the original regression assertion and add explicit checks of both SDK fields and invalid-result invariants (NaN, infinity, negative metrics, invalid byte counts and worker counts). Await CI on Node 22 and 24; no existing test weakened.
+
+## V stable disposition — 2026-12-15
+
+Owner-approved V stable scope is Ubuntu 24.04 x86_64 using the pinned repaired V compiler, after both CI jobs and dependency checks passed at `a199e50`. See [V evidence](cfspeed_v/RELEASE_READINESS.md). Independent human review, leak detection, upstream GC repair and broader platform/build-chain clearance are not claimed. Other 29 ports remain pending; prior audit observations and historical batch results are retained.

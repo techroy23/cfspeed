@@ -18,14 +18,29 @@ on:
       - '.github/actions/**'
       - '.github/workflows/ci-v.yml'
   workflow_dispatch:
+    inputs:
+      live_benchmark:
+        description: 'Run one capped live Cloudflare comparison (candidate vs pinned V baseline)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   v:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - name: Refresh vulnerable Ubuntu runtime packages on the disposable runner
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade libc6 libc-bin libc6-dev libc-dev-bin curl libcurl4t64 openssl libssl3t64 libssl-dev libsasl2-2 libsasl2-modules libzstd1 libnghttp2-14
+          # Fail closed if the mirror or runner still lacks a verified security update.
+          for entry in 'libc6 2.39-0ubuntu8.13' 'libsasl2-2 2.1.28+dfsg1-5ubuntu3.2' 'libzstd1 1.5.5+dfsg2-2ubuntu0.1' 'libnghttp2-14 1.59.0-1ubuntu0.5' 'libssl3t64 3.0.13-0ubuntu3.18'; do
+            read -r package minimum <<< "$entry"
+            installed="$(dpkg-query -W -f='${Version}' "$package")"
+            dpkg --compare-versions "$installed" ge "$minimum" || { echo "$package $installed is below required $minimum" >&2; exit 1; }
+          done
       - name: Install pinned V compiler
         run: |
           curl --fail --silent --show-error --location --retry 3 https://github.com/vlang/v/releases/download/weekly.2026.50/v_linux.zip -o "$RUNNER_TEMP/v.zip"
@@ -34,11 +49,190 @@ jobs:
           compiler="$(find "$RUNNER_TEMP/v-tool" -type f -name v -print -quit)"
           test -n "$compiler"
           chmod +x "$compiler"
+          python cfspeed_v/tools/repair_pinned_gc.py "$compiler"
           dirname "$compiler" >> "$GITHUB_PATH"
       - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_config.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_tls.py dist/cfspeed-v
+      - run: python cfspeed_v/benchmarks/benchmark.py dist/cfspeed-v
+      - name: Install Go for standard-library HTTP/2 fixture
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: go run cfspeed_v/tests/test_http2.go dist/cfspeed-v
+      - run: v test cfspeed_v/cfspeed
+      - run: v -prod -o dist/v-sdk-smoke cfspeed_v/examples/sdk_smoke.v
+      - run: python cfspeed_v/tests/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
+      - run: python cfspeed_v/tests/test_adversarial.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_sustained.py dist/cfspeed-v
+      - name: Inject Linux resource and DNS failures
+        run: |
+          cc -shared -fPIC -O2 -o dist/v-faults.so cfspeed_v/tests/fixtures/faults.c -ldl
+          python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
+      - name: Native address and undefined behavior sanitizer candidate
+        run: |
+          # No vendor ignorelist: the pinned default callback was repaired before compilation.
+          clang -fsanitize=address,undefined cfspeed_v/tests/fixtures/sanitizer_probe.c -o dist/v-sanitizer-probe
+          if UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 dist/v-sanitizer-probe >dist/v-sanitizer-probe.log 2>&1; then
+            echo 'Sanitizer negative control unexpectedly succeeded' >&2
+            exit 1
+          fi
+          grep -F 'incorrect function type' dist/v-sanitizer-probe.log
+          v -prod -g -keepc -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          # Boehm upstream explicitly disables ASan fake stacks; conservative GC cannot scan them reliably.
+          # Keep the production-GC test blocking and separately exercise fake stacks without GC.
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
+      - name: Native sanitizer without GC (stack use-after-return enabled)
+        if: always() && hashFiles('dist/cfspeed-v') != ''
+        run: |
+          v -prod -g -gc none -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize-nogc cfspeed_v/main.v
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize-nogc
+      - name: Generate runtime inventory
+        if: always() && hashFiles('dist/cfspeed-v') != ''
+        run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
+      - name: Review Ubuntu runtime source-package advisories
+        if: always() && hashFiles('dist/v-evidence/inventory.json') != ''
+        run: python cfspeed_v/tools/audit_ubuntu.py dist/v-evidence/inventory.json
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('dist/v-evidence/inventory.json') != ''
+        with:
+          name: cfspeed-v-dependency-evidence
+          path: dist/v-evidence
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-v-linux
           path: dist/cfspeed-v
+  clean-verification:
+    needs: v
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Refresh vulnerable Ubuntu runtime packages on the disposable runner
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade libc6 libc-bin libc6-dev libc-dev-bin curl libcurl4t64 openssl libssl3t64 libssl-dev libsasl2-2 libsasl2-modules libzstd1 libnghttp2-14
+          # Fail closed if the mirror or runner still lacks a verified security update.
+          for entry in 'libc6 2.39-0ubuntu8.13' 'libsasl2-2 2.1.28+dfsg1-5ubuntu3.2' 'libzstd1 1.5.5+dfsg2-2ubuntu0.1' 'libnghttp2-14 1.59.0-1ubuntu0.5' 'libssl3t64 3.0.13-0ubuntu3.18'; do
+            read -r package minimum <<< "$entry"
+            installed="$(dpkg-query -W -f='${Version}' "$package")"
+            dpkg --compare-versions "$installed" ge "$minimum" || { echo "$package $installed is below required $minimum" >&2; exit 1; }
+          done
+      - name: Install pinned V compiler
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/vlang/v/releases/download/weekly.2026.50/v_linux.zip -o "$RUNNER_TEMP/v.zip"
+          echo "4d0a715a2aaf048249138f030771e550102efe4525cb259ef71e5e2c3b7cad29  $RUNNER_TEMP/v.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP/v-tool"
+          compiler="$(find "$RUNNER_TEMP/v-tool" -type f -name v -print -quit)"
+          test -n "$compiler"
+          chmod +x "$compiler"
+          python cfspeed_v/tools/repair_pinned_gc.py "$compiler"
+          dirname "$compiler" >> "$GITHUB_PATH"
+      - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
+      - run: python -m pip install jsonschema
+      - run: python tests/conformance/cli_test.py -- dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_config.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_tls.py dist/cfspeed-v
+      - run: python cfspeed_v/benchmarks/benchmark.py dist/cfspeed-v
+      - name: Install Go for standard-library HTTP/2 fixture
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: go run cfspeed_v/tests/test_http2.go dist/cfspeed-v
+      - run: v test cfspeed_v/cfspeed
+      - run: v -prod -o dist/v-sdk-smoke cfspeed_v/examples/sdk_smoke.v
+      - run: python cfspeed_v/tests/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
+      - run: python cfspeed_v/tests/test_adversarial.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_sustained.py dist/cfspeed-v
+      - name: Inject Linux resource and DNS failures
+        run: |
+          cc -shared -fPIC -O2 -o dist/v-faults.so cfspeed_v/tests/fixtures/faults.c -ldl
+          python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
+      - name: Native address and undefined behavior sanitizer candidate
+        run: |
+          # No vendor ignorelist: the pinned default callback was repaired before compilation.
+          clang -fsanitize=address,undefined cfspeed_v/tests/fixtures/sanitizer_probe.c -o dist/v-sanitizer-probe
+          if UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 dist/v-sanitizer-probe >dist/v-sanitizer-probe.log 2>&1; then
+            echo 'Sanitizer negative control unexpectedly succeeded' >&2
+            exit 1
+          fi
+          grep -F 'incorrect function type' dist/v-sanitizer-probe.log
+          v -prod -g -keepc -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          # Boehm upstream explicitly disables ASan fake stacks; conservative GC cannot scan them reliably.
+          # Keep the production-GC test blocking and separately exercise fake stacks without GC.
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
+      - name: Native sanitizer without GC (stack use-after-return enabled)
+        if: always() && hashFiles('dist/cfspeed-v') != ''
+        run: |
+          v -prod -g -gc none -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize-nogc cfspeed_v/main.v
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:detect_stack_use_after_return=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize-nogc
+      - name: Generate runtime inventory
+        if: always() && hashFiles('dist/cfspeed-v') != ''
+        run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
+      - name: Review Ubuntu runtime source-package advisories
+        if: always() && hashFiles('dist/v-evidence/inventory.json') != ''
+        run: python cfspeed_v/tools/audit_ubuntu.py dist/v-evidence/inventory.json
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('dist/v-evidence/inventory.json') != ''
+        with:
+          name: cfspeed-v-clean-dependency-evidence
+          path: dist/v-evidence
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-v-clean-linux
+          path: dist/cfspeed-v
+
+  opt-in-live-benchmark:
+    # One-time PR comparison completed; future runs require explicit manual opt-in.
+    if: github.event_name == 'workflow_dispatch' && inputs.live_benchmark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Refresh vulnerable Ubuntu runtime packages on the disposable runner
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade libc6 libc-bin libc6-dev libc-dev-bin curl libcurl4t64 openssl libssl3t64 libssl-dev libsasl2-2 libsasl2-modules libzstd1 libnghttp2-14
+          # Fail closed if the mirror or runner still lacks a verified security update.
+          for entry in 'libc6 2.39-0ubuntu8.13' 'libsasl2-2 2.1.28+dfsg1-5ubuntu3.2' 'libzstd1 1.5.5+dfsg2-2ubuntu0.1' 'libnghttp2-14 1.59.0-1ubuntu0.5' 'libssl3t64 3.0.13-0ubuntu3.18'; do
+            read -r package minimum <<< "$entry"
+            installed="$(dpkg-query -W -f='${Version}' "$package")"
+            dpkg --compare-versions "$installed" ge "$minimum" || { echo "$package $installed is below required $minimum" >&2; exit 1; }
+          done
+      - name: Install pinned V compiler
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/vlang/v/releases/download/weekly.2026.50/v_linux.zip -o "$RUNNER_TEMP/v.zip"
+          echo "4d0a715a2aaf048249138f030771e550102efe4525cb259ef71e5e2c3b7cad29  $RUNNER_TEMP/v.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP/v-tool"
+          compiler="$(find "$RUNNER_TEMP/v-tool" -type f -name v -print -quit)"
+          test -n "$compiler"
+          chmod +x "$compiler"
+          python cfspeed_v/tools/repair_pinned_gc.py "$compiler"
+          dirname "$compiler" >> "$GITHUB_PATH"
+      - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
+
+      - uses: actions/checkout@v7
+        with:
+          ref: 214e7aa6f5af1422531a90528464e5fc2963deff
+          path: v-live-reference
+          persist-credentials: false
+      - name: Compare capped candidate and previous V baseline
+        run: |
+          v -prod -o "$GITHUB_WORKSPACE/dist/cfspeed-v-reference" v-live-reference/cfspeed_v/main.v
+          python cfspeed_v/benchmarks/benchmark_live.py dist/cfspeed-v --reference dist/cfspeed-v-reference --reference-label v-214e7aa --allow-network --repetitions 1 | tee dist/v-live-comparison.jsonl
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('dist/v-live-comparison.jsonl') != ''
+        with:
+          name: cfspeed-v-live-comparison
+          path: dist/v-live-comparison.jsonl
+          if-no-files-found: error

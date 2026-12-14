@@ -1,10 +1,12 @@
 # V, Odin and Pascal: Resource safety and structured diagnostics
 
-Status: **planning only — implementation pending**. Work on this batch individually after #18 and earlier approved batches. Refresh from main before coding; preserve all existing safety fixes. This document is not evidence of passing tests or stable promotion.
+**Current release status: V stable; Odin and Free Pascal pending.** See the [current language queue](../../LANGUAGE_QUEUE.md). The plan below is retained as historical context.
+
+Historical status: **planning only — implementation pending**. Work on this batch individually after #18 and earlier approved batches. Refresh from main before coding; preserve all existing safety fixes. This document is not evidence of passing tests or stable promotion.
 
 ## Scope
 
-- [ ] V — `cfspeed_v/main.v`: bound subprocess output and response accounting, validate numeric inputs, handle process failures and cleanup.
+- [x] V — `cfspeed_v/main.v`: bound subprocess output and response accounting, validate numeric inputs, handle process failures and cleanup.
 - [ ] Odin — `cfspeed_odin/main.odin`: verify process creation and exit status, allocator ownership, bounded output, private temporary files and checked arithmetic.
 - [ ] Free Pascal — `cfspeed_pas/main.pas`: strict integer conversions and overflow checks, safe argument handling, temporary file collision prevention and process cleanup.
 
@@ -19,4 +21,4 @@ Status: **planning only — implementation pending**. Work on this batch individ
 
 ## Evidence
 
-Pending. No implementation, tests, or stability claims are included in this planning commit.
+V: [final verification](https://github.com/techroy23/cfspeed/actions/runs/49339110401) passed; see [V stable scope](../../cfspeed_v/RELEASE_READINESS.md). Odin and Free Pascal: pending.

@@ -1,5 +1,7 @@
 # Technical architecture
 
+**Current release status: V stable (owner-approved, scoped Ubuntu 24.04 x86_64); remaining 29 languages pending.** See [LANGUAGE_QUEUE.md](LANGUAGE_QUEUE.md) and [STABILITY_TRACKER.md](STABILITY_TRACKER.md).
+
 cfspeed is a multi-language Cloudflare connection diagnostics SDK/CLI with 30 independent implementations. Each port owns its runtime, transport and idiomatic API; no port is the privileged reference implementation.
 
 ## Shared contracts

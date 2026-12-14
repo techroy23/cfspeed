@@ -7,7 +7,7 @@ A Cloudflare-based network speed test with **30 independent language implementat
 
 Measure download and upload throughput, idle latency, jitter, latency under load, and Cloudflare edge information using `speed.cloudflare.com`. Results can be printed for humans or returned as JSON for automation.
 
-> All 30 implementations target the same measurement and feature contract. Release-readiness verification is ongoing for every language; defaults, transport capabilities and measurement behavior may still differ. See the [per-language readiness checklists](docs/release-readiness/README.md).
+> **Release status: 1/30 stable — V; 29/30 pending.** V is owner-approved stable on Ubuntu 24.04 x86_64 with the verified pinned toolchain and documented limitations. All other implementations are pending release-readiness review. See the [per-language readiness checklists](docs/release-readiness/README.md).
 
 ## Quick start
 
@@ -20,38 +20,38 @@ cd cfspeed
 
 Pick **one** of the commands below. Install its required runtime/compiler first. The examples assume a Linux shell and run from the repository root unless a subshell changes directory. The per-language guides cover additional requirements, options, SDK usage where available and limitations.
 
-| Language | Requirements | Run a test from source |
-|---|---|---|
-| [Go](cfspeed_go/README.md) | Go 1.26+ (supported toolchain) | `(cd cfspeed_go && go run ./cmd/cfspeed --duration 5s --json)` |
-| [Python](cfspeed_py/README.md) | Python 3.11+ | `python -m pip install -e ./cfspeed_py`, then `cfspeed --duration 5 --json` |
-| [JavaScript](cfspeed_js/README.md) | Node.js 22+ | `node cfspeed_js/cli.js --duration 5 --json` |
-| [Rust](cfspeed_rs/README.md) | Stable Rust + Cargo | `cargo run --release --manifest-path cfspeed_rs/Cargo.toml -- --duration 5 --json` |
-| [C#](cfspeed_cs/README.md) |  .NET 6–11 (10/11 recommended) | `dotnet run --project cfspeed_cs -f net10.0 -p:TargetFrameworks=net10.0 -- --duration 5 --json` |
-| [Bash](cfspeed_sh/README.md) | Bash 4+, curl, jq, GNU coreutils, awk | `bash cfspeed_sh/cfspeed.sh --duration 5 --json` |
-| [C++](cfspeed_cpp/README.md) | C++20 compiler, libcurl, nlohmann/json | [Build instructions](#compiled-ports) |
-| [Zig](cfspeed_zig/README.md) | Zig 0.14.1, curl, GNU date | [Build instructions](#compiled-ports) |
-| [PHP](cfspeed_php/README.md) | PHP 8.1+ with curl extension | `php cfspeed_php/cfspeed.php --duration 5 --json` |
-| [Java](cfspeed_java/README.md) | JDK 21 | [Build instructions](#compiled-ports) |
-| [PowerShell](cfspeed_ps/README.md) | PowerShell 7.4+ | `pwsh -NoProfile -File cfspeed_ps/cfspeed.ps1 --duration 5 --json` |
-| [Kotlin](cfspeed_kt/README.md) | Kotlin 2.x + JDK 21 | [Build instructions](#compiled-ports) |
-| [Swift](cfspeed_swift/README.md) | Swift 6 compiler | [Build instructions](#compiled-ports) |
-| [Dart](cfspeed_dart/README.md) | Dart 3.x SDK | `dart run cfspeed_dart/main.dart --duration 5 --json` |
-| [Ruby](cfspeed_rb/README.md) | Ruby 3.2+ | `ruby cfspeed_rb/cfspeed.rb --duration 5 --json` |
-| [C](cfspeed_c/README.md) | C11, pthreads, libcurl | [Build instructions](#compiled-ports) |
-| [Nim](cfspeed_nim/README.md) | Nim 1.6+ with ORC, curl 8.3+ | [Build instructions](#compiled-ports) |
-| [D](cfspeed_d/README.md) | LDC, curl | [Build instructions](#compiled-ports) |
-| [Crystal](cfspeed_cr/README.md) | Crystal 1.x, curl | [Build instructions](#compiled-ports) |
-| [Lua](cfspeed_lua/README.md) | Lua 5.4, luv, lua-cjson, curl | `lua5.4 cfspeed_lua/main.lua --duration 5 --json` |
-| [V](cfspeed_v/README.md) | V compiler, curl 8.3+ | [Build instructions](#compiled-ports) |
-| [Odin](cfspeed_odin/README.md) | Odin compiler, curl 8.3+ | [Build instructions](#compiled-ports) |
-| [Free Pascal](cfspeed_pas/README.md) | FPC 3.2+, FCL, curl 8.3+ | [Build instructions](#compiled-ports) |
-| [OCaml](cfspeed_ml/README.md) | OCaml, findlib, yojson, mtime, curl | [Build instructions](#compiled-ports) |
-| [Haskell](cfspeed_hs/README.md) | GHC, aeson, curl | [Build instructions](#compiled-ports) |
-| [Elixir](cfspeed_ex/README.md) | Elixir, Erlang/OTP, jiffy, curl | `elixir cfspeed_ex/main.exs --duration 5 --json` |
-| [Erlang](cfspeed_erl/README.md) | Erlang/OTP, jiffy, curl | `escript cfspeed_erl/main.escript --duration 5 --json` |
-| [Julia](cfspeed_jl/README.md) | Julia 1.10+, JSON, curl | `julia --project=cfspeed_jl cfspeed_jl/main.jl --duration 5 --json` (instantiate first) |
-| [Perl](cfspeed_pl/README.md) | Perl 5, curl | `perl cfspeed_pl/main.pl --duration 5 --json` |
-| [R](cfspeed_r/README.md) | R 4.x, jsonlite, curl | `Rscript --vanilla cfspeed_r/main.R --duration 5 --json` |
+| Language | Release status | Requirements | Run a test from source |
+|---|---|---|---|
+| [Go](cfspeed_go/README.md) | Pending | Go 1.26+ (supported toolchain) | `(cd cfspeed_go && go run ./cmd/cfspeed --duration 5s --json)` |
+| [Python](cfspeed_py/README.md) | Pending | Python 3.11+ | `python -m pip install -e ./cfspeed_py`, then `cfspeed --duration 5 --json` |
+| [JavaScript](cfspeed_js/README.md) | Pending | Node.js 22+ | `node cfspeed_js/cli.js --duration 5 --json` |
+| [Rust](cfspeed_rs/README.md) | Pending | Stable Rust + Cargo | `cargo run --release --manifest-path cfspeed_rs/Cargo.toml -- --duration 5 --json` |
+| [C#](cfspeed_cs/README.md) | Pending |  .NET 6–11 (10/11 recommended) | `dotnet run --project cfspeed_cs -f net10.0 -p:TargetFrameworks=net10.0 -- --duration 5 --json` |
+| [Bash](cfspeed_sh/README.md) | Pending | Bash 4+, curl, jq, GNU coreutils, awk | `bash cfspeed_sh/cfspeed.sh --duration 5 --json` |
+| [C++](cfspeed_cpp/README.md) | Pending | C++20 compiler, libcurl, nlohmann/json | [Build instructions](#compiled-ports) |
+| [Zig](cfspeed_zig/README.md) | Pending | Zig 0.14.1, curl, GNU date | [Build instructions](#compiled-ports) |
+| [PHP](cfspeed_php/README.md) | Pending | PHP 8.1+ with curl extension | `php cfspeed_php/cfspeed.php --duration 5 --json` |
+| [Java](cfspeed_java/README.md) | Pending | JDK 21 | [Build instructions](#compiled-ports) |
+| [PowerShell](cfspeed_ps/README.md) | Pending | PowerShell 7.4+ | `pwsh -NoProfile -File cfspeed_ps/cfspeed.ps1 --duration 5 --json` |
+| [Kotlin](cfspeed_kt/README.md) | Pending | Kotlin 2.x + JDK 21 | [Build instructions](#compiled-ports) |
+| [Swift](cfspeed_swift/README.md) | Pending | Swift 6 compiler | [Build instructions](#compiled-ports) |
+| [Dart](cfspeed_dart/README.md) | Pending | Dart 3.x SDK | `dart run cfspeed_dart/main.dart --duration 5 --json` |
+| [Ruby](cfspeed_rb/README.md) | Pending | Ruby 3.2+ | `ruby cfspeed_rb/cfspeed.rb --duration 5 --json` |
+| [C](cfspeed_c/README.md) | Pending | C11, pthreads, libcurl | [Build instructions](#compiled-ports) |
+| [Nim](cfspeed_nim/README.md) | Pending | Nim 1.6+ with ORC, curl 8.3+ | [Build instructions](#compiled-ports) |
+| [D](cfspeed_d/README.md) | Pending | LDC, curl | [Build instructions](#compiled-ports) |
+| [Crystal](cfspeed_cr/README.md) | Pending | Crystal 1.x, curl | [Build instructions](#compiled-ports) |
+| [Lua](cfspeed_lua/README.md) | Pending | Lua 5.4, luv, lua-cjson, curl | `lua5.4 cfspeed_lua/main.lua --duration 5 --json` |
+| [V](cfspeed_v/README.md) | **Stable** | V compiler, curl 8.3+ | [Build instructions](#compiled-ports) |
+| [Odin](cfspeed_odin/README.md) | Pending | Odin compiler, curl 8.3+ | [Build instructions](#compiled-ports) |
+| [Free Pascal](cfspeed_pas/README.md) | Pending | FPC 3.2+, FCL, curl 8.3+ | [Build instructions](#compiled-ports) |
+| [OCaml](cfspeed_ml/README.md) | Pending | OCaml, findlib, yojson, mtime, curl | [Build instructions](#compiled-ports) |
+| [Haskell](cfspeed_hs/README.md) | Pending | GHC, aeson, curl | [Build instructions](#compiled-ports) |
+| [Elixir](cfspeed_ex/README.md) | Pending | Elixir, Erlang/OTP, jiffy, curl | `elixir cfspeed_ex/main.exs --duration 5 --json` |
+| [Erlang](cfspeed_erl/README.md) | Pending | Erlang/OTP, jiffy, curl | `escript cfspeed_erl/main.escript --duration 5 --json` |
+| [Julia](cfspeed_jl/README.md) | Pending | Julia 1.10+, JSON, curl | `julia --project=cfspeed_jl cfspeed_jl/main.jl --duration 5 --json` (instantiate first) |
+| [Perl](cfspeed_pl/README.md) | Pending | Perl 5, curl | `perl cfspeed_pl/main.pl --duration 5 --json` |
+| [R](cfspeed_r/README.md) | Pending | R 4.x, jsonlite, curl | `Rscript --vanilla cfspeed_r/main.R --duration 5 --json` |
 
 For Python, use a virtual environment if your OS restricts system-wide pip installs. For example: `python -m venv .venv`, then `source .venv/bin/activate`.
 
@@ -99,7 +99,7 @@ ldc2 -O -release cfspeed_d/main.d -of=dist/cfspeed-d
 crystal build --release cfspeed_cr/main.cr -o dist/cfspeed-cr
 ./dist/cfspeed-cr --duration 5 --json
 
-# V
+# V — first prepare the verified dedicated V toolchain per cfspeed_v/README.md
 v -prod -o dist/cfspeed-v cfspeed_v/main.v
 ./dist/cfspeed-v --duration 5 --json
 
@@ -247,19 +247,19 @@ Additional CLI test commands are in [per-language workflows](.github/workflows/)
 
 **Can I use this behind NAT or CGNAT?** Generally yes; outbound HTTP(S) is sufficient, subject to network policy.
 
-**Which implementation should I use?** Choose the runtime you already have. All 30 ports are subject to the same release-readiness policy. Consult the per-language guide for supported capabilities. No cross-language performance winner has been established.
+**Which implementation should I use?** Choose V for the currently stable, verified Linux implementation; other runtimes remain pending. All 30 ports are subject to the same release-readiness policy. Consult the per-language guide for supported capabilities. No cross-language performance winner has been established.
 
 **Does it collect my IP address?** Requests go to the configured speed-test endpoint, whose operator can see your source IP. The project does not claim anonymity.
 
 ## Language support and roadmap
 
-All 30 language implementations have source. See the [language inventory](PROJECT.md#language-inventory) for verification status. Cross-platform builds, proxy parity and binary releases are separate milestones.
+All 30 language implementations have source; V is stable and the remaining 29 are pending. See the [language inventory](PROJECT.md#language-inventory) for verification status. Cross-platform builds, proxy parity and binary releases are separate milestones.
 
 ## Reporting bugs or unusual results
 
 If a measurement looks wrong or the program fails, please [open a GitHub issue](https://github.com/techroy23/cfspeed/issues/new?template=bug_report.md). Include the language/port, version or commit, OS/architecture, runtime version, redacted command, expected and actual behavior, exit status, and console diagnostics. If possible, attach the redacted JSON result and reproducible steps. Never share proxy credentials, tokens, private endpoints, IP addresses or other sensitive information. For suspected security vulnerabilities, use [SECURITY.md](SECURITY.md) instead of a public issue.
 
-The [shared diagnostic contract](specs/diagnostics.md) is a release-readiness requirement currently being rolled out. Diagnostics are local; no automatic bug-report uploads are planned.
+The [shared diagnostic contract](specs/diagnostics.md) is a release-readiness requirement verified for V and being rolled out to the remaining ports. Diagnostics are local; no automatic bug-report uploads are planned.
 
 ## Project documentation
 
