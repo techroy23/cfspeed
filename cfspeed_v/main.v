@@ -20,6 +20,8 @@ mut:
  family int
  bind_address string
  http_version string
+ adaptive bool
+ data_cap i64
  workdir string
 }
 struct Job {
@@ -31,11 +33,17 @@ mut:
  mode string
  deadline f64
  expected int
+ protocol string
 }
 struct Reply {
  bytes i64
  lat f64
  trace string
+ dns f64
+ connect f64
+ tls f64
+ ttfb f64
+ protocol string
 }
 struct Phase {
 mut:
@@ -43,6 +51,8 @@ mut:
  mbps f64
  loaded f64
  failed int
+ reserved i64
+ peak int
 }
 struct Result {
  download_mbps f64
@@ -58,6 +68,16 @@ struct Result {
  upload_bytes i64
  parallel_streams int
  failed_streams int
+ dns_ms f64
+ connect_ms f64
+ tls_ms f64
+ ttfb_ms f64
+ http_version string
+ download_bufferbloat_ms f64
+ upload_bufferbloat_ms f64
+ reserved_payload_bytes i64
+ download_peak_streams int
+ upload_peak_streams int
 }
 fn clamp_parallel(n int) int {
  if n < 1 { return 1 }
@@ -95,7 +115,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
  prefix := o.workdir+'/r'+id.str()
  stats := prefix+'.stats'
  body := prefix+'.body'
- mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total}']
+ mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{http_version}']
  if mode=='trace' { args << ['--max-filesize','65536','--output',body] }
  else {
   args << ['--output','/dev/null']
@@ -118,7 +138,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
  p.run()
  if p.pid<=0 { p.close(); return error('E_RESOURCE') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
- return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,expected:expected}
+ return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,expected:expected,protocol:o.http_version}
 }
 fn (mut j Job) dispose() {
  if !j.reaped {
@@ -139,7 +159,7 @@ fn (j Job) collect(code int) !Reply {
  if code!=0 { return error('HTTP failure') }
  if os.file_size(j.stats)>1024 { return error('E_RESPONSE_INVALID') }
  s := os.read_file(j.stats)!.trim_space().split(' ')
- if s.len!=4 { return error('HTTP failure') }
+ if s.len!=9 { return error('HTTP failure') }
  c := strconv.atoi(s[0])!
  if c<200 || c>=300 { return error('E_TRANSPORT') }
  b := strconv.parse_int(s[if j.mode=='up' {2} else {1}],10,64)!
@@ -148,7 +168,13 @@ fn (j Job) collect(code int) !Reply {
  if j.expected>0 && b!=i64(j.expected) { return error('E_RESPONSE_INVALID') }
  if j.mode=='trace' && os.file_size(j.body)>65536 { return error('E_RESPONSE_LIMIT') }
  tr := if j.mode=='trace' { os.read_file(j.body)! } else { '' }
- return Reply{bytes:b,lat:l,trace:tr}
+ dns:=strconv.atof64(s[4])!*1000
+ connect:=strconv.atof64(s[5])!*1000
+ tls:=strconv.atof64(s[6])!*1000
+ ttfb:=strconv.atof64(s[7])!*1000
+ for v in [dns,connect,tls,ttfb] { if !(v>=0 && v<=l+1) { return error('E_RESPONSE_INVALID') } }
+ if j.protocol!='' && s[8]!=j.protocol { return error('E_RESPONSE_INVALID') }
+ return Reply{bytes:b,lat:l,trace:tr,dns:dns,connect:connect,tls:tls,ttfb:ttfb,protocol:s[8]}
 }
 fn request(o Options,path string,mode string,t f64,id int) !Reply {
  mut j:=start_job(o,path,mode,t,'',id)!
@@ -160,7 +186,7 @@ fn request(o Options,path string,mode string,t f64,id int) !Reply {
  }
  return error('Deadline')
 }
-fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
+fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64) !Phase {
  mut slots := []Job{cap:o.parallel+1}
  mut running := []bool{len:o.parallel+1}
  mut stopped := []bool{len:o.parallel}
@@ -174,7 +200,14 @@ fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
  mut next_probe:=start+0.5
  mut values:=[]f64{}
  mut result:=Phase{}
+ mut limit:=if o.adaptive {1} else {o.parallel}
+ mut next_growth:=start+0.5
+ cost:=i64(if upload {o.up} else {o.down})
  for {
+  if o.adaptive && now()>=next_growth && limit<o.parallel {
+   limit++
+   next_growth=now()+0.5
+  }
   mut active:=0
   for i in 0..o.parallel {
    if running[i] {
@@ -193,7 +226,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
      running[i]=false
     }
    }
-   if !running[i] && !stopped[i] && deadline-now()>0.002 {
+   if i<limit && !running[i] && !stopped[i] && deadline-now()>0.002 && (budget==0 || cost<=budget-result.reserved) {
     sequence[0] = sequence[0]+1
     id:=sequence[0]
     nonce:=o.workdir.all_after_last('/')+'-'+id.str()
@@ -203,10 +236,13 @@ fn phase(o Options,upload bool,payload string,mut sequence []int) !Phase {
      if deadline-now()>0.002 { result.failed++ }
      continue
     }
+    if cost>9223372036854775807-result.reserved { slots[i].dispose(); return error('E_ARITHMETIC') }
+    result.reserved+=cost
     running[i]=true
    }
    if running[i] { active++ }
   }
+  if active>result.peak { result.peak=active }
   if active==0 {
    if running[o.parallel] {
     slots[o.parallel].dispose()
@@ -247,6 +283,7 @@ fn run() ! {
  for i<os.args.len {
   k:=os.args[i];i++
   if k=='--help' || k=='-h' { println('cfspeed-v --parallel N --duration SEC --base-url URL --ipv4|--ipv6 --source-ip IP --http-version 1.1|2 --json');return }
+  if k=='--adaptive' { o.adaptive=true;continue }
   if k=='--json' || k=='-j' { o.output_json=true;continue }
   if k=='--ipv4' || k=='--ipv6' {
    family:=if k=='--ipv4' {4} else {6}
@@ -264,6 +301,7 @@ fn run() ! {
    '--download-size' { o.down=size_arg(v)! }
    '--upload-size' { o.up=size_arg(v)! }
    '--base-url' { o.base=v }
+   '--data-cap' { o.data_cap=i64(size_arg(v)!) }
    '--source-ip' { o.bind_address=v }
    '--http-version' { o.http_version=v }
    else { return error('Unsupported option') }
@@ -274,6 +312,7 @@ fn run() ! {
   net.parse_ip(o.bind_address) or { return error('Invalid options') }
   if (o.family==4 && o.bind_address.contains(':')) || (o.family==6 && !o.bind_address.contains(':')) { return error('Invalid options') }
  }
+ if o.data_cap>0 && o.data_cap<i64(o.down)+i64(o.up) { return error('Invalid options') }
  if o.up>268435456 { return error('Invalid size') }
  if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
  if !(o.base.starts_with('http://') || o.base.starts_with('https://')) || o.base.contains_any('@?# \r\n\t') { return error('Invalid URL') }
@@ -295,16 +334,21 @@ fn run() ! {
   }
  }
  mut idle:=[]f64{}
+ mut dns:=[]f64{}
+ mut connect:=[]f64{}
+ mut tls:=[]f64{}
+ mut ttfb:=[]f64{}
+ mut protocol:=''
  for _ in 0..o.samples {
   seq[0]++
-  if r:=request(o,'/__down?bytes=0','head',o.timeout,seq[0]) { idle<<r.lat }
+  if r:=request(o,'/__down?bytes=0','head',o.timeout,seq[0]) { idle<<r.lat;dns<<r.dns;connect<<r.connect;tls<<r.tls;ttfb<<r.ttfb;protocol=r.protocol }
  }
  if idle.len==0 { return error('No probes') }
  m:=median(idle)
  j:=median(idle.map(math.abs(it-m)))
- d:=phase(o,false,payload,mut seq)!
- u:=phase(o,true,payload,mut seq)!
- r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed}
+ d:=phase(o,false,payload,mut seq,if o.data_cap>0 {o.data_cap-i64(o.up)} else {i64(0)})!
+ u:=phase(o,true,payload,mut seq,if o.data_cap>0 {o.data_cap-d.reserved} else {i64(0)})!
+ r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed,dns_ms:median(dns),connect_ms:median(connect),tls_ms:median(tls),ttfb_ms:median(ttfb),http_version:protocol,download_bufferbloat_ms:if d.loaded>0 {math.max(0,d.loaded-m)} else {0},upload_bufferbloat_ms:if u.loaded>0 {math.max(0,u.loaded-m)} else {0},reserved_payload_bytes:d.reserved+u.reserved,download_peak_streams:d.peak,upload_peak_streams:u.peak}
  if o.output_json { println(json2.encode(r, escape_unicode: true)) }
  else { println('Download: '+d.mbps.str()+' Mbps\nUpload: '+u.mbps.str()+' Mbps\nLatency: '+m.str()+' ms') }
 }

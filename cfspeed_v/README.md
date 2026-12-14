@@ -1,8 +1,5 @@
 # V (experimental CLI)
 
-Linux, V compiler and curl 8.3+, GNU coreutils. Independent process scheduler with concurrent curl transfers and bounded process deadlines. Direct HTTP(S) only; explicit proxy/TLS opt-out rejected. Subprocess overhead included; caller cancellation pending.
+Linux, pinned V compiler, curl 8.3+ and GNU coreutils. Build with `v -prod -o cfspeed-v cfspeed_v/main.v`. Direct HTTP(S) only; explicit proxy options rejected, environment proxies bypassed intentionally. TLS verification remains enabled.
 
-```sh
-v -prod -o cfspeed-v cfspeed_v/main.v
-./cfspeed-v --duration 5 --json
-```
+`--ipv4`, `--ipv6`, `--source-ip IP`, `--http-version 1.1|2`, `--adaptive`, `--data-cap SIZE`, `--json` are readiness candidates. Adaptive mode starts at one worker and ramps toward the configured maximum every 500 ms while transfers remain active. Data cap reserves full requested transfer payloads before launch, including failed requests; leaves one upload payload available during download. It is a conservative payload budget, not a wire-byte cap (headers, discovery, probes, retransmissions and unexpected server bytes are excluded). Current size parser limits cap to 2 GiB minus one byte. JSON timing fields are median cumulative curl timings from request start in milliseconds; bufferbloat is nonnegative loaded-minus-idle median, zero if no loaded sample. Protocol is observed on idle probes; explicit requested protocol is checked on each successful request. Subprocess overhead included. Cancellation and SDK work remain pending. No stable or cross-platform claim.
