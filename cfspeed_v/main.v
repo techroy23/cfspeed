@@ -313,12 +313,12 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64) !P
  result.loaded=median(values)
  return result
 }
-fn run(mut stage []string) ! {
+fn run(args []string, mut stage []string) ! {
  stage[0]='config'
  mut o:=Options{}
  mut i:=1
- for i<os.args.len {
-  k:=os.args[i];i++
+ for i<args.len {
+  k:=args[i];i++
   check_cancel()!
   if k=='--help' || k=='-h' { println('cfspeed-v --parallel N --duration SEC --base-url URL --ipv4|--ipv6 --source-ip IP --http-version 1.1|2 --json');return }
   if k=='--adaptive' { o.adaptive=true;continue }
@@ -329,8 +329,8 @@ fn run(mut stage []string) ! {
    o.family=family
    continue
   }
-  if i>=os.args.len { return error('Missing option') }
-  v:=os.args[i];i++
+  if i>=args.len { return error('Missing option') }
+  v:=args[i];i++
   match k {
    '--parallel','-p' { o.parallel=clamp_parallel(strconv.atoi(v)!) }
    '--duration','-d' { o.duration=strconv.atof64(v)! }
@@ -424,7 +424,7 @@ fn run(mut stage []string) ! {
 fn main() {
  if C.cfspeed_install_signals()!=0 { eprintln('cfspeed ERROR E_RESOURCE port=v phase=setup reason=signal_setup'); exit(1) }
  mut stage:=['setup']
- run(mut stage) or {
+ run(os.args, mut stage) or {
   code:=match err.msg() {
    'E_CANCELLED' { 'E_CANCELLED' }
    'E_ARITHMETIC' { 'E_ARITHMETIC' }

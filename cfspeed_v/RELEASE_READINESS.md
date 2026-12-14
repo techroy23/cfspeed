@@ -81,3 +81,7 @@ Reopen affected gates after relevant changes. A green smoke test alone is not st
 ## Active review — first candidate
 
 Static review identified missing bare-byte size parsing, unchecked aggregate byte addition, malformed numeric transport results, elapsed-time validation and unstructured fatal errors. First candidate addresses these boundaries; compile and regression evidence pending. Process reaping, cancellation, complete diagnostic coverage, feature parity and resource budgets remain open. No checklist gate is marked complete.
+
+## Verified baseline — 6dc53ec
+
+Ubuntu 24.04, pinned V compiler: [V CI](https://github.com/techroy23/cfspeed/actions/runs/49308185668) and [dependency security](https://github.com/techroy23/cfspeed/actions/runs/49308186727) passed. IPv4/IPv6 binding, HTTP/1.1, payload reservation, adaptive bounds, signal cancellation, sampled child cleanup, repeated failure directory cleanup and shared resource/diagnostic gates have regression evidence. This is not a complete audit; HTTP/2 positive testing, SDK, TLS, benchmark execution and independent verification remain open at this baseline.
