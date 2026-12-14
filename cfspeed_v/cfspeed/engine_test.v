@@ -24,3 +24,10 @@ fn test_statistics() {
  assert median([f64(1),3,7,9])==5
  assert median([]f64{})==0
 }
+
+fn test_more_size_boundaries() {
+ assert (size_arg('2147483647') or { panic(err) })==2147483647
+ for input in ['2147483648','9223372036854775808','-5B','1.2MiB','1e3','1TiB','0KB'] {
+  if _:=size_arg(input) { assert false,input }
+ }
+}

@@ -50,6 +50,12 @@ jobs:
       - run: v test cfspeed_v/cfspeed
       - run: v -prod -o dist/v-sdk-smoke cfspeed_v/examples/sdk_smoke.v
       - run: python cfspeed_v/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
+      - run: python cfspeed_v/test_adversarial.py dist/cfspeed-v
+      - run: python cfspeed_v/test_sustained.py dist/cfspeed-v
+      - name: Native address and undefined behavior sanitizer candidate
+        run: |
+          v -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
       - run: python cfspeed_v/inventory.py dist/cfspeed-v dist/v-evidence
       - uses: actions/upload-artifact@v7
         with:
@@ -90,6 +96,12 @@ jobs:
       - run: v test cfspeed_v/cfspeed
       - run: v -prod -o dist/v-sdk-smoke cfspeed_v/examples/sdk_smoke.v
       - run: python cfspeed_v/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
+      - run: python cfspeed_v/test_adversarial.py dist/cfspeed-v
+      - run: python cfspeed_v/test_sustained.py dist/cfspeed-v
+      - name: Native address and undefined behavior sanitizer candidate
+        run: |
+          v -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
       - run: python cfspeed_v/inventory.py dist/cfspeed-v dist/v-evidence
       - uses: actions/upload-artifact@v7
         with:

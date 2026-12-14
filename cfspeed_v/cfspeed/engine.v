@@ -38,6 +38,7 @@ mut:
  body string
  mode string
  deadline f64
+ phase_limited bool
  expected int
  protocol string
  bind_address string
@@ -120,20 +121,20 @@ pub fn size_arg(raw string) !int {
  if n<=0 || n>2147483647/f { return error('Invalid size') }
  return int(n*f)
 }
-fn start_job(o Options,path string,mode string,t f64,payload string,id int,cancelled fn () bool) !Job {
+fn start_job(o Options,path string,mode string,t f64,payload string,id int,cancelled fn () bool,phase_limited bool) !Job {
  check_cancel(cancelled)!
  if t<=0 { return error('E_INVALID_CONFIG') }
  prefix := o.workdir+'/r'+id.str()
  stats := prefix+'.stats'
  body := prefix+'.body'
- mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{http_version} %{local_ip} %{remote_ip}']
+ mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--proxy','','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{http_version} %{local_ip} %{remote_ip}']
  if mode=='trace' { args << ['--max-filesize','65536','--output',body] }
  else {
   args << ['--output','/dev/null']
   if mode=='head' { args << '--head' }
   if mode=='down' { args << ['--max-filesize',o.down.str()] }
   if mode=='up' { args << ['--max-filesize','65536'] }
-  if mode=='up' { args << ['--header','Content-Type: application/octet-stream','--data-binary','@'+payload] }
+  if mode=='up' { args << ['--header','Content-Type: application/octet-stream','--request','POST','--upload-file',payload] }
  }
  if o.family==4 { args << '--ipv4' }
  if o.family==6 { args << '--ipv6' }
@@ -149,7 +150,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int,cance
  p.run()
  if p.pid<=0 { p.close(); return error('E_RESOURCE') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
- return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
+ return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,phase_limited:phase_limited,expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
 }
 fn (mut j Job) dispose() {
  if !j.reaped {
@@ -169,24 +170,29 @@ fn (mut j Job) poll() int {
 fn (j Job) collect(code int) !Reply {
  if code==63 { return error('E_RESPONSE_LIMIT') }
  if code==18 { return error('E_RESPONSE_INVALID') }
+ if code==23 || code==26 || code==27 || code==127 { return error('E_RESOURCE') }
  if code!=0 { return error('E_TRANSPORT') }
  if os.file_size(j.stats)>1024 { return error('E_RESPONSE_INVALID') }
  s := os.read_file(j.stats)!.trim_space().split(' ')
- if s.len!=11 { return error('HTTP failure') }
- c := strconv.atoi(s[0])!
+ if s.len!=11 { return error('E_RESPONSE_INVALID') }
+ c := strconv.atoi(s[0]) or { return error('E_RESPONSE_INVALID') }
  if c<200 || c>=300 { return error('E_TRANSPORT') }
- b := strconv.parse_int(s[if j.mode=='up' {2} else {1}],10,64)!
- l := strconv.atof64(s[3])!*1000
+ down_bytes:=strconv.parse_int(s[1],10,64) or { return error('E_RESPONSE_INVALID') }
+ up_bytes:=strconv.parse_int(s[2],10,64) or { return error('E_RESPONSE_INVALID') }
+ if down_bytes<0 || up_bytes<0 || (j.mode!='up' && up_bytes!=0) || (j.mode=='up' && down_bytes>65536) { return error('E_RESPONSE_INVALID') }
+ b:=if j.mode=='up' {up_bytes} else {down_bytes}
+ l := (strconv.atof64(s[3]) or { return error('E_RESPONSE_INVALID') })*1000
  if b<0 || !(l>=0 && l<=86401000) { return error('E_RESPONSE_INVALID') }
  if j.expected>0 && b!=i64(j.expected) { return error('E_RESPONSE_INVALID') }
- if j.mode=='trace' && os.file_size(j.body)>65536 { return error('E_RESPONSE_LIMIT') }
+ if j.mode=='trace' && (down_bytes>65536 || os.file_size(j.body)>65536) { return error('E_RESPONSE_LIMIT') }
  tr := if j.mode=='trace' { os.read_file(j.body)! } else { '' }
- dns:=strconv.atof64(s[4])!*1000
- connect:=strconv.atof64(s[5])!*1000
- tls:=strconv.atof64(s[6])!*1000
- ttfb:=strconv.atof64(s[7])!*1000
+ dns:=(strconv.atof64(s[4]) or { return error('E_RESPONSE_INVALID') })*1000
+ connect:=(strconv.atof64(s[5]) or { return error('E_RESPONSE_INVALID') })*1000
+ tls:=(strconv.atof64(s[6]) or { return error('E_RESPONSE_INVALID') })*1000
+ ttfb:=(strconv.atof64(s[7]) or { return error('E_RESPONSE_INVALID') })*1000
  for v in [dns,connect,tls,ttfb] { if !(v>=0 && v<=l+1) { return error('E_RESPONSE_INVALID') } }
  if s[8] !in ['1.0','1.1','2','3'] { return error('E_RESPONSE_INVALID') }
+ if j.mode=='trace' && u64(down_bytes)!=os.file_size(j.body) { return error('E_RESPONSE_INVALID') }
  if j.protocol!='' && s[8]!=j.protocol { return error('E_RESPONSE_INVALID') }
  local_family:=C.cfspeed_ip_family(s[9].str)
  remote_family:=C.cfspeed_ip_family(s[10].str)
@@ -196,7 +202,7 @@ fn (j Job) collect(code int) !Reply {
  return Reply{bytes:b,lat:l,trace:tr,dns:dns,connect:connect,tls:tls,ttfb:ttfb,protocol:s[8]}
 }
 fn request(o Options,path string,mode string,t f64,id int,cancelled fn () bool) !Reply {
- mut j:=start_job(o,path,mode,t,'',id,cancelled)!
+ mut j:=start_job(o,path,mode,t,'',id,cancelled,false)!
  defer { j.dispose() }
  for {
   check_cancel(cancelled)!
@@ -247,11 +253,12 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
     code:=slots[i].poll()
     if code!=-1 {
      reply:=slots[i].collect(code) or {
+      if err.msg()=='E_RESOURCE' { return err }
       if err.msg()=='E_RESPONSE_LIMIT' || (err.msg()=='E_RESPONSE_INVALID' && failure!='E_RESPONSE_LIMIT') { failure=err.msg() }
       slots[i].dispose()
       running[i]=false
       stopped[i]=true
-      if deadline-now()>0.002 { result.failed++ }
+      if !((code==28 || code==124) && slots[i].phase_limited) { result.failed++ }
       continue
      }
      if reply.bytes>9223372036854775807-result.bytes { return error('E_ARITHMETIC') }
@@ -265,7 +272,9 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
     id:=sequence[0]
     nonce:=o.workdir.all_after_last('/')+'-'+id.str()
     path:=if upload {'/__up?nocache='+nonce} else {'/__down?bytes='+o.down.str()+'&nocache='+nonce}
-    slots[i]=start_job(o,path,if upload {'up'} else {'down'},math.min(o.timeout,deadline-now()),payload,id,cancelled) or {
+    remaining:=deadline-now()
+    slots[i]=start_job(o,path,if upload {'up'} else {'down'},math.min(o.timeout,remaining),payload,id,cancelled,remaining<=o.timeout) or {
+     if err.msg()=='E_RESOURCE' { return err }
      stopped[i]=true
      if deadline-now()>0.002 { result.failed++ }
      continue
@@ -296,7 +305,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64,can
   if !running[pi] && now()>=next_probe && deadline-now()>0.002 {
    next_probe=now()+0.5
    sequence[0] = sequence[0]+1
-   if j:=start_job(o,'/__down?bytes=0','head',math.min(o.timeout,deadline-now()),'',sequence[0],cancelled) {
+   if j:=start_job(o,'/__down?bytes=0','head',math.min(o.timeout,deadline-now()),'',sequence[0],cancelled,true) {
     slots[pi]=j
     running[pi]=true
    }
@@ -349,6 +358,7 @@ fn measure_impl(options Options,cancelled fn () bool,mut stage []string) !Result
  if o.family !in [0,4,6] || o.down<=0 || o.up<=0 || o.data_cap<0 { return error('Invalid options') }
  if o.http_version!='' && o.http_version!='1.1' && o.http_version!='2' { return error('Invalid options') }
  if o.bind_address!='' {
+  if o.bind_address.bytes().any(it<=32 || it==127) { return error('Invalid options') }
   family:=C.cfspeed_ip_family(o.bind_address.str)
   if family==0 || (o.family!=0 && family!=o.family) { return error('Invalid options') }
  }
@@ -357,7 +367,7 @@ fn measure_impl(options Options,cancelled fn () bool,mut stage []string) !Result
  if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
  if !(o.base.starts_with('http://') || o.base.starts_with('https://')) || o.base.contains_any('@?# \r\n\t') { return error('Invalid URL') }
  scheme_len:=if o.base.starts_with('https://') {8} else {7}
- if o.base[scheme_len..].split('/')[0].len==0 || o.base.bytes().any(it<=32 || it==127) { return error('Invalid URL') }
+ if o.base[scheme_len..].split('/')[0].len==0 || o.base.len>4096 || o.base.contains('\\') || o.base.bytes().any(it<=32 || it==127) { return error('Invalid URL') }
  o.base=o.base.trim_right('/')
  stage[0]='setup'
  tmp:=os.exec_opt(['/usr/bin/mktemp', '-d', '/tmp/cfspeed-v-XXXXXXXX'])!
@@ -367,6 +377,7 @@ fn measure_impl(options Options,cancelled fn () bool,mut stage []string) !Result
  payload:=o.workdir+'/upload'
  check_cancel(cancelled)!
  mut generator:=os.new_process('/usr/bin/dd')
+ generator.set_redirect_stdio()
  generator.set_args(['if=/dev/urandom','of='+payload,'bs=64K','count='+o.up.str(),'iflag=count_bytes,fullblock','status=none'])
  generator.run()
  if generator.pid<=0 { generator.close(); return error('E_RESOURCE') }
@@ -428,6 +439,13 @@ fn measure_impl(options Options,cancelled fn () bool,mut stage []string) !Result
  u:=phase(o,true,payload,mut seq,if o.data_cap>0 {o.data_cap-d.reserved} else {i64(0)},cancelled)!
  check_cancel(cancelled)!
  if u.reserved>9223372036854775807-d.reserved { return error('E_ARITHMETIC') }
+ for p in [d,u] {
+  if p.bytes<=0 || p.reserved<p.bytes || p.peak<1 || p.peak>o.parallel || p.failed<0 || p.failed>o.parallel { return error('E_INVALID_RESULT') }
+ }
+ if o.data_cap>0 && d.reserved+u.reserved>o.data_cap { return error('E_INVALID_RESULT') }
+ for value in [m,j,median(dns),median(connect),median(tls),median(ttfb),d.loaded,u.loaded] {
+  if !(value>=0 && value<=86401000) { return error('E_INVALID_RESULT') }
+ }
  r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed,dns_ms:median(dns),connect_ms:median(connect),tls_ms:median(tls),ttfb_ms:median(ttfb),http_version:protocol,download_bufferbloat_ms:if d.loaded>0 {math.max(0,d.loaded-m)} else {0},upload_bufferbloat_ms:if u.loaded>0 {math.max(0,u.loaded-m)} else {0},reserved_payload_bytes:d.reserved+u.reserved,download_peak_streams:d.peak,upload_peak_streams:u.peak}
  return r
 }

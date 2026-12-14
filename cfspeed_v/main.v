@@ -45,8 +45,8 @@ fn run(args []string, mut stage []string) ! {
    '--upload-size' { o.up=cfspeed.size_arg(v) or { return error('Invalid size') } }
    '--base-url' { o.base=v }
    '--data-cap' { n:=cfspeed.size_arg(v) or { return error('Invalid size') }; o.data_cap=i64(n) }
-   '--source-ip' { if v=='' { return error('Invalid options') }; o.bind_address=v }
-   '--http-version' { if v=='' { return error('Invalid options') }; o.http_version=v }
+   '--source-ip' { if v=='' || (o.bind_address!='' && o.bind_address!=v) { return error('Invalid options') }; o.bind_address=v }
+   '--http-version' { if v=='' || (o.http_version!='' && o.http_version!=v) { return error('Invalid options') }; o.http_version=v }
    else { return error('Unsupported option') }
   }
  }

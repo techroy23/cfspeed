@@ -63,4 +63,5 @@ sbom = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-
     "apt_package_policy": command("apt-cache", "policy", *sorted({name for name, _ in owners.values() if not name.startswith("unresolved:")})),
     "limitations": "ldd and dpkg inventory only; not a vulnerability scan or complete build/CI SBOM"}, indent=2) + "\n")
 (destination / "python-test-dependencies.txt").write_text(command("python", "-m", "pip", "freeze") + "\n")
+print("Resolved runtime package inventory:", json.dumps(sorted(set(owners.values()))))
 print("Runtime SPDX SBOM and compiler/test dependency inventory generated")
