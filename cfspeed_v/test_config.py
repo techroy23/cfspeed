@@ -31,3 +31,39 @@ spec = importlib.util.spec_from_file_location("fixture", Path(__file__).resolve(
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
 fixture.check([binary, "--ipv4", "--source-ip", "127.0.0.1", "--http-version", "1.1"])
+
+# Exercise cap accounting, adaptive bounds and cancellation against loopback.
+import json
+import threading
+import time
+import signal
+server = fixture.StrictFixtureServer(("127.0.0.1", 0), fixture.Fixture)
+thread = threading.Thread(target=server.serve_forever, daemon=True)
+thread.start()
+args = [binary, "--base-url", f"http://127.0.0.1:{server.server_port}",
+        "--parallel", "4", "--duration", "2", "--latency-samples", "2",
+        "--download-size", "64KiB", "--upload-size", "64KiB", "--json"]
+try:
+    p = subprocess.run(args + ["--adaptive", "--data-cap", "512KiB"], capture_output=True, text=True, timeout=15)
+    assert p.returncode == 0, p.stderr
+    r = json.loads(p.stdout)
+    assert 0 < r["download_bytes"] + r["upload_bytes"] <= r["reserved_payload_bytes"] <= 524288, r
+    assert 1 <= r["download_peak_streams"] <= 4, r
+    assert 1 <= r["upload_peak_streams"] <= 4, r
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with subprocess.Popen(args + ["--duration", "30"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
+            try:
+                time.sleep(0.5)
+                p.send_signal(sig)
+                out, err = p.communicate(timeout=5)
+                assert p.returncode == 1 and not out.strip() and "E_CANCELLED" in err, (p.returncode, out, err)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                    p.communicate()
+finally:
+    server.shutdown()
+    server.server_close()
+    thread.join()
+assert not server.errors, server.errors
+print("V cap, adaptive bounds and signal cancellation regression tests passed")
