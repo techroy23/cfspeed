@@ -23,7 +23,7 @@ permissions:
 jobs:
   v:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - name: Install pinned V compiler
@@ -41,6 +41,21 @@ jobs:
       - run: python cfspeed_v/test_config.py dist/cfspeed-v
       - run: python cfspeed_v/test_tls.py dist/cfspeed-v
       - run: python cfspeed_v/benchmark.py dist/cfspeed-v
+      - name: Install Go for standard-library HTTP/2 fixture
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: go run cfspeed_v/test_http2.go dist/cfspeed-v
+      - run: v test cfspeed_v/cfspeed
+      - run: v -prod -o dist/v-sdk-smoke cfspeed_v/examples/sdk_smoke.v
+      - run: python cfspeed_v/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
+      - run: python cfspeed_v/inventory.py dist/cfspeed-v dist/v-evidence
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cfspeed-v-dependency-evidence
+          path: dist/v-evidence
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-v-linux

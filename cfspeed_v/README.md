@@ -1,15 +1,15 @@
-# V (experimental CLI)
+# V (experimental CLI and SDK)
 
 Linux, pinned V compiler, curl 8.3+ and GNU coreutils. Build with `v -prod -o cfspeed-v cfspeed_v/main.v`. Direct HTTP(S) only; explicit proxy options rejected, environment proxies bypassed intentionally. TLS verification remains enabled.
 
-`--ipv4`, `--ipv6`, `--source-ip IP`, `--http-version 1.1|2`, `--adaptive`, `--data-cap SIZE`, `--json` are readiness candidates. Adaptive mode starts at one worker and adjusts the worker limit every 500 ms using completed payload and failure feedback. Data cap reserves full requested transfer payloads before launch, including failed requests; leaves one upload payload available during download. It is a conservative payload budget, not a wire-byte cap (headers, discovery, probes, retransmissions and unexpected server bytes are excluded). Current size parser limits cap to 2 GiB minus one byte. JSON timing fields are median cumulative curl timings from request start in milliseconds; bufferbloat is nonnegative loaded-minus-idle median, zero if no loaded sample. Protocol is observed on idle probes; explicit requested protocol is checked on each successful request. Subprocess overhead included. SIGINT/SIGTERM cancellation uses cooperative cleanup; SDK work remains pending. No stable or cross-platform claim.
+`--ipv4`, `--ipv6`, `--source-ip IP`, `--http-version 1.1|2`, `--adaptive`, `--data-cap SIZE`, `--json` are readiness candidates. Adaptive mode starts at one worker and adjusts the worker limit every 500 ms using completed payload and failure feedback. Data cap reserves full requested transfer payloads before launch, including failed requests; leaves one upload payload available during download. It is a conservative payload budget, not a wire-byte cap (headers, discovery, probes, retransmissions and unexpected server bytes are excluded). Current size parser limits cap to 2 GiB minus one byte. JSON timing fields are median cumulative curl timings from request start in milliseconds; bufferbloat is nonnegative loaded-minus-idle median, zero if no loaded sample. Protocol is observed on idle probes; explicit requested protocol is checked on each successful request. Subprocess overhead included. SIGINT/SIGTERM cancellation uses cooperative cleanup; SDK callers use a shared synchronous measurement engine and may supply a nonblocking cancellation callback. No stable or cross-platform claim.
 
 ## Capability limits
 
 | Capability | Current status |
 |---|---|
 | IPv4 / IPv6 / source binding | Explicit selection; observed local and remote addresses checked |
-| HTTP/1.1 / HTTP/2 | Explicit negotiation checked; HTTP/2 positive fixture pending |
+| HTTP/1.1 / HTTP/2 | Explicit negotiation checked; HTTP/2 positive and downgrade-rejection fixtures added; verification pending |
 | HTTP / HTTPS proxy, SOCKS5, authentication, proxy DNS | Unsupported; all explicit proxy options fail before networking |
 | TLS | curl default certificate and hostname verification; no insecure option |
 | Cancellation | SIGINT/SIGTERM; forced termination cannot guarantee cleanup |
@@ -20,3 +20,9 @@ Run `python cfspeed_v/test_config.py ./cfspeed-v` after building for offline reg
 Offline benchmark: `python cfspeed_v/benchmark.py ./cfspeed-v`. Results include subprocess and loopback fixture overhead, not internet capacity.
 
 TLS trust, hostname rejection and trusted HTTPS regression: `python cfspeed_v/test_tls.py ./cfspeed-v` (requires OpenSSL). The V CI runs the offline benchmark and TLS regression.
+
+## Native V SDK (candidate)
+
+Import the local `cfspeed` module from a project with this `v.mod` as its module anchor. See [SDK example](examples/sdk_smoke.v). The SDK returns typed results or bounded errors without exiting the process or installing signal handlers. `measure_with_cancel(options, callback)` polls a nonblocking `fn () bool` callback; the caller owns synchronization. The CLI separately handles signals and stdout failures. The engine still uses curl and GNU coreutils, not a pure-V transport.
+
+CI adds offline HTTP/2 negotiation (Go standard library fixture), native V tests, SDK integration, output I/O errors and 64-worker cancellation stress. Runtime SPDX inventory is generated from actual Linux binaries and package owners, not a complete CVE scan. Stable promotion remains gated.

@@ -1,0 +1,26 @@
+module cfspeed
+
+fn always_cancel() bool { return true }
+
+fn test_size_boundaries() {
+ assert (size_arg('65536') or { panic(err) })==65536
+ assert (size_arg('64KiB') or { panic(err) })==65536
+ for input in ['', '-1', '0', '2GiB', '999999999999999999999GiB'] {
+  if _ := size_arg(input) { assert false, input }
+ }
+}
+
+fn test_sdk_invalid_options_return_errors() {
+ for o in [Options{down:0}, Options{up:0}, Options{family:5}, Options{base:'http://'}, Options{data_cap:-1}] {
+  if _ := measure(o) { assert false } else { assert err.msg().starts_with('E_INVALID_CONFIG port=v phase=config') }
+ }
+}
+
+fn test_sdk_cancel_does_not_exit_host() {
+ if _ := measure_with_cancel(Options{},always_cancel) { assert false } else { assert err.msg().starts_with('E_CANCELLED port=v phase=config') }
+}
+
+fn test_statistics() {
+ assert median([f64(1),3,7,9])==5
+ assert median([]f64{})==0
+}

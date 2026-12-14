@@ -89,3 +89,9 @@ Ubuntu 24.04, pinned V compiler: [V CI](https://github.com/techroy23/cfspeed/act
 ## Follow-up — TLS and configuration boundaries
 
 The preceding head `ec352d9` passed [V CI](https://github.com/techroy23/cfspeed/actions/runs/49314448253), including the offline benchmark and TLS rejection fixture, and all 31 reported workflow runs. CodeQL flagged the fixture SSL context; the follow-up explicitly requires TLS 1.2 or newer and separates unknown-CA, hostname-mismatch and trusted HTTPS positive-control cases. Malformed numeric config and empty-host/control-character URL cases now have explicit regression coverage; combined reserved payload accounting is checked. New-head CI and CodeQL verification remain pending. HTTP/2 positive fixture, SDK, full output I/O handling, dependency inventory/SBOM and independent release verification remain open. No stable promotion.
+
+## Second candidate — implementation and verification plan
+
+Implemented shared native V SDK and CLI engine, caller-provided cancellation, checked stdout writes, HTTP/2 positive/downgrade fixture, native unit tests, SDK integration, sampled 64-worker cancellation/resource checks and resolved runtime SPDX inventory generation. These are candidate implementations, not passing results. The Go fixture is test-only and introduces no application dependency.
+
+Three-pass verification: (1) review source and historical S01–S15 dispositions; (2) execute adversarial resource/native/HTTP2/TLS/output tests and inspect measured evidence; (3) independently rebuild a clean checkout and rerun tests, inspect raw logs and resolved dependency advisories. Each pass requires actual evidence; no checklist gate is closed by the existence of a test. Current supported target remains Ubuntu Linux; forced termination, full dependency advisory review and SDK embedding across platforms remain limitations. Owner requests promotion, but mandatory evidence must be satisfied first.
