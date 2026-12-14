@@ -101,3 +101,7 @@ The diagnostic and triple-check gates apply retroactively to every port, without
 See the [30 per-language checklists](docs/release-readiness/README.md) for feature, security, diagnostic and verification gates. Historical findings and tracker entries are retained; no stable promotion is implied.
 
 Feature parity is mandatory across all ports; proxy support is optional where safe implementation is infeasible, with documented limitations and fail-closed behavior. Other feature deferrals require owner approval. See [individual checklists](docs/release-readiness/README.md).
+
+## Ordered language execution
+
+Follow [LANGUAGE_QUEUE.md](LANGUAGE_QUEUE.md) as the canonical execution order and current progress marker. Do not skip or reorder languages without owner approval; update the marker and evidence as work progresses.

@@ -39,3 +39,7 @@ Before changing a port, read its `RELEASE_READINESS.md` via the [checklist index
 ## Feature parity policy
 
 All ports must offer the same or functionally equivalent features with idiomatic APIs. Document capability gaps and evidence. Proxy protocols are optional where safe implementation is infeasible; document each unsupported capability and reject explicit unsupported proxy requests before networking, never fall back to direct access. Supported proxy routes must be verified. Other feature deferrals require owner approval; security gates remain mandatory.
+
+## Ordered language execution
+
+Follow [LANGUAGE_QUEUE.md](LANGUAGE_QUEUE.md) as the canonical execution order and current progress marker. Do not skip or reorder languages without owner approval; update the marker and evidence as work progresses.
