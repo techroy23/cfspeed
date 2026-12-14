@@ -43,6 +43,12 @@ for path in sorted(dependencies | {str(p) for p in executables[1:]}):
             continue
     else:
         owners[path] = ("unresolved:" + path, "NOASSERTION")
+source_packages = {}
+for name, version in sorted(set(owners.values())):
+    if name.startswith('unresolved:'):
+        continue
+    source, source_version = command('dpkg-query', '-W', '-f=${source:Package}\t${source:Version}', name).split('\t')
+    source_packages[name] = [source, source_version]
 digest = hashlib.sha256(binary.read_bytes()).hexdigest()
 packages = [{"name": "cfspeed-v", "SPDXID": "SPDXRef-App", "downloadLocation": "NOASSERTION", "filesAnalyzed": False,
              "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION", "copyrightText": "NOASSERTION",
@@ -58,7 +64,7 @@ sbom = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-
         "creationInfo": {"creators": ["Tool: cfspeed-v-inventory"], "created": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
         "packages": packages, "relationships": relationships}
 (destination / "runtime.spdx.json").write_text(json.dumps(sbom, indent=2) + "\n")
-(destination / "inventory.json").write_text(json.dumps({"tool_versions": tools, "resolved_libraries": owners,
+(destination / "inventory.json").write_text(json.dumps({"tool_versions": tools, "resolved_libraries": owners, "source_packages": source_packages,
     "os_release": pathlib.Path("/etc/os-release").read_text(), "architecture": command("uname", "-m"),
     "apt_package_policy": command("apt-cache", "policy", *sorted({name for name, _ in owners.values() if not name.startswith("unresolved:")})),
     "limitations": "ldd and dpkg inventory only; not a vulnerability scan or complete build/CI SBOM"}, indent=2) + "\n")
