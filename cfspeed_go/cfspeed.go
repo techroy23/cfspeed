@@ -24,6 +24,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -46,6 +47,24 @@ const (
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
+
+// DiagnosticError exposes a stable code and phase without including untrusted input.
+type DiagnosticError struct { Code, Phase string; Cause error }
+func (e *DiagnosticError) Error() string { return e.Code + " (" + e.Phase + ")" }
+func (e *DiagnosticError) Unwrap() error { return e.Cause }
+var errResponseLimit = errors.New("response exceeds limit")
+var errArithmetic = errors.New("counter overflow")
+func diagnostic(phase string, err error) error {
+	code := "E_TRANSPORT"
+	switch {
+	case errors.Is(err, context.Canceled): code = "E_CANCELLED"
+	case errors.Is(err, errResponseLimit): code = "E_RESPONSE_LIMIT"
+	case errors.Is(err, io.ErrUnexpectedEOF): code = "E_RESPONSE_INVALID"
+	case errors.Is(err, errArithmetic): code = "E_ARITHMETIC"
+	case phase == "config": code = "E_INVALID_CONFIG"
+	}
+	return &DiagnosticError{code, phase, err}
+}
 
 // Result holds the complete speed test outcome.
 type Result struct {
@@ -75,6 +94,17 @@ type Result struct {
 	ParallelStreams int `json:"parallel_streams"`
 	// Number of streams that failed during the test (partial failure).
 	FailedStreams int `json:"failed_streams"`
+}
+
+// Validate checks a completed measurement before exposing it as a success.
+func (r Result) Validate() error {
+	for _, n := range []float64{r.DownloadMbps,r.UploadMbps,r.LatencyMs,r.JitterMs,r.LoadedLatencyMs,r.UploadLoadedLatencyMs} {
+		if math.IsNaN(n)||math.IsInf(n,0)||n<0 { return &DiagnosticError{"E_INVALID_RESULT","output",nil} }
+	}
+	if r.DownloadBytes<=0||r.UploadBytes<=0||r.ParallelStreams<1||r.ParallelStreams>64||r.FailedStreams<0||r.FailedStreams>2*r.ParallelStreams||r.Timestamp.IsZero() {
+		return &DiagnosticError{"E_INVALID_RESULT","output",nil}
+	}
+	return nil
 }
 
 // String returns a human-readable summary.
@@ -111,7 +141,7 @@ func (r Result) String() string {
 		loadedLatStr,
 		r.Server,
 		r.Colo,
-		formatBytes(r.DownloadBytes+r.UploadBytes),
+		formatBytes(r.DownloadBytes) + " / " + formatBytes(r.UploadBytes),
 		failedStr,
 	)
 }
@@ -310,8 +340,8 @@ func (c *Client) doReq(ctx context.Context, method, url string, body io.Reader) 
 // Run executes a full speed test in order: latency → download → upload.
 // It respects context cancellation for clean shutdown.
 func (c *Client) Run(ctx context.Context) (*Result, error) {
-	if err := c.validate(); err != nil { return nil, err }
-	if err := ctx.Err(); err != nil { return nil, err }
+	if err := c.validate(); err != nil { return nil, diagnostic("config",err) }
+	if err := ctx.Err(); err != nil { return nil, diagnostic("run",err) }
 	res := &Result{
 		Timestamp:       time.Now().UTC(),
 		ParallelStreams: c.opts.parallel,
@@ -326,7 +356,7 @@ func (c *Client) Run(ctx context.Context) (*Result, error) {
 	// 2. Idle latency + jitter.
 	latencies, err := c.measureLatency(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("latency test: %w", err)
+		return nil, diagnostic("latency",err)
 	}
 	res.LatencyMs = median(latencies)
 	res.JitterMs = mad(latencies)
@@ -338,7 +368,7 @@ func (c *Client) Run(ctx context.Context) (*Result, error) {
 	// 3. Download test.
 	downMbps, loadedLat, downBytes, downFailures, err := c.measureDownload(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("download test: %w", err)
+		return nil, diagnostic("download",err)
 	}
 	res.DownloadMbps = downMbps
 	res.DownloadBytes = downBytes
@@ -352,13 +382,14 @@ func (c *Client) Run(ctx context.Context) (*Result, error) {
 	// 4. Upload test.
 	upMbps, upLoadedLat, upBytes, upFailures, err := c.measureUpload(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("upload test: %w", err)
+		return nil, diagnostic("upload",err)
 	}
 	res.UploadMbps = upMbps
 	res.UploadBytes = upBytes
 	res.UploadLoadedLatencyMs = upLoadedLat
 	res.FailedStreams += upFailures
 
+	if err:=res.Validate(); err!=nil { return nil,err }
 	return res, nil
 }
 
@@ -524,6 +555,7 @@ func (c *Client) measureDownload(ctx context.Context) (mbps float64, loadedLat f
 			defer wg.Done()
 			n, e := c.downloadStream(ctxDl, deadline)
 			mu.Lock()
+			if n < 0 || n > math.MaxInt64-total { errs=append(errs,errArithmetic); failures++; mu.Unlock(); return }
 			total += n
 			if e != nil && ctxDl.Err() == nil {
 				errs = append(errs, e)
@@ -540,6 +572,8 @@ func (c *Client) measureDownload(ctx context.Context) (mbps float64, loadedLat f
 	<-probeDone
 	if err := ctx.Err(); err != nil { return 0,0,0,int(failures),err }
 
+	for _, e:=range errs { if errors.Is(e,errArithmetic) { return 0,0,0,int(failures),e } }
+	if elapsed<=0 || math.IsNaN(elapsed)||math.IsInf(elapsed,0) { return 0,0,0,int(failures),errArithmetic }
 	if total == 0 && len(errs) > 0 {
 		return 0, 0, 0, int(failures), errs[0]
 	}
@@ -577,7 +611,8 @@ func (c *Client) downloadStream(ctx context.Context, deadline time.Time) (int64,
 		n, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, c.opts.downloadBytes+1))
 		resp.Body.Close()
 		if readErr != nil { return total, readErr }
-		if n > c.opts.downloadBytes { return total, fmt.Errorf("download response exceeds requested size") }
+		if n > c.opts.downloadBytes { return total, errResponseLimit }
+		if n>math.MaxInt64-total {return total,errArithmetic}
 		total += n
 	}
 	return total, nil
@@ -640,6 +675,7 @@ func (c *Client) measureUpload(ctx context.Context) (mbps float64, loadedLat flo
 			defer wg.Done()
 			n, e := c.uploadStream(ctxDl, deadline, payload)
 			mu.Lock()
+			if n < 0 || n > math.MaxInt64-total { errs=append(errs,errArithmetic); failures++; mu.Unlock(); return }
 			total += n
 			if e != nil && ctxDl.Err() == nil {
 				errs = append(errs, e)
@@ -656,6 +692,8 @@ func (c *Client) measureUpload(ctx context.Context) (mbps float64, loadedLat flo
 	<-probeDone
 	if err := ctx.Err(); err != nil { return 0,0,0,int(failures),err }
 
+	for _, e:=range errs { if errors.Is(e,errArithmetic) { return 0,0,0,int(failures),e } }
+	if elapsed<=0 || math.IsNaN(elapsed)||math.IsInf(elapsed,0) { return 0,0,0,int(failures),errArithmetic }
 	if total == 0 && len(errs) > 0 {
 		return 0, 0, 0, int(failures), errs[0]
 	}
@@ -694,7 +732,8 @@ func (c *Client) uploadStream(ctx context.Context, deadline time.Time, payload [
 		n, readErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 65537))
 		resp.Body.Close()
 		if readErr != nil { return total, readErr }
-		if n > 65536 { return total, fmt.Errorf("upload response exceeds limit") }
+		if n > 65536 { return total, errResponseLimit }
+		if int64(len(payload))>math.MaxInt64-total {return total,errArithmetic}
 		total += int64(len(payload))
 	}
 	return total, nil

@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"log"
+	"errors"
+	"io"
 	"math"
 	"os"
 	"os/signal"
@@ -30,7 +31,13 @@ func parseDuration(value string) (time.Duration, error) {
 	return d, nil
 }
 
+func fail(code,phase string) {
+	fmt.Fprintf(os.Stderr,"cfspeed ERROR %s port=go phase=%s\n",code,phase)
+	os.Exit(1)
+}
 func main() {
+	flag.CommandLine = flag.NewFlagSet(os.Args[0],flag.ContinueOnError)
+	flag.CommandLine.SetOutput(io.Discard)
 	var (
 		parallel = flag.Int("parallel", 4, "number of parallel streams (max 64)")
 		duration = flag.String("duration", "10s", "per-test duration (seconds or Go duration)")
@@ -45,20 +52,20 @@ func main() {
 		timeout = flag.String("timeout", "30s", "HTTP client timeout")
 	)
 	flag.StringVar(timeout, "http-timeout", "30s", "HTTP client timeout (seconds or Go duration)")
-	flag.Parse()
-	if flag.NArg() != 0 { log.Fatal("unexpected positional argument") }
+	if err:=flag.CommandLine.Parse(os.Args[1:]); err!=nil { if errors.Is(err,flag.ErrHelp) { fmt.Println("cfspeed --parallel N --duration SEC --base-url URL --json"); return }; fail("E_INVALID_CONFIG","config") }
+	if flag.NArg() != 0 { fail("E_INVALID_CONFIG","config") }
 	explicit := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
 	if !explicit["download-size"] { *downloadSize = *payloadSize }
 	if !explicit["upload-size"] { *uploadSize = *payloadSize }
 	down, err := cfspeed.ParseSize(*downloadSize)
-	if err != nil { log.Fatal("invalid download size") }
+	if err != nil { fail("E_INVALID_CONFIG","config") }
 	up, err := cfspeed.ParseSize(*uploadSize)
-	if err != nil { log.Fatal("invalid upload size") }
+	if err != nil { fail("E_INVALID_CONFIG","config") }
 	d, err := parseDuration(*duration)
-	if err != nil { log.Fatal("invalid duration") }
+	if err != nil { fail("E_INVALID_CONFIG","config") }
 	t, err := parseDuration(*timeout)
-	if err != nil { log.Fatal("invalid HTTP timeout") }
+	if err != nil { fail("E_INVALID_CONFIG","config") }
 
 	opts := []cfspeed.ClientOption{
 		cfspeed.WithParallelStreams(*parallel),
@@ -72,14 +79,14 @@ func main() {
 	if *insecure { opts = append(opts, cfspeed.WithInsecure()) }
 	if explicit["proxy"] { opts = append(opts, cfspeed.WithProxy(*proxy)) }
 	client := cfspeed.New(opts...)
-	if err := client.ProxyParseError(); err != nil { log.Fatalf("Invalid proxy: %v", err) }
+	if err := client.ProxyParseError(); err != nil { fail("E_INVALID_CONFIG","config") }
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	result, err := client.Run(ctx)
-	if err != nil { log.Fatalf("Speed test failed: %v", err) }
+	if err != nil { var d *cfspeed.DiagnosticError; if errors.As(err,&d) { fail(d.Code,d.Phase) }; if errors.Is(err,context.Canceled){fail("E_CANCELLED","run")}; fail("E_UNEXPECTED","run") }
 	if *jsonOutput {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(result); err != nil { log.Fatal("failed to encode result") }
-	} else { fmt.Println(result.String()) }
+		if err := enc.Encode(result); err != nil { fail("E_OUTPUT_WRITE","output") }
+	} else { if _,err:=fmt.Println(result.String()); err!=nil { fail("E_OUTPUT_WRITE","output") } }
 }
