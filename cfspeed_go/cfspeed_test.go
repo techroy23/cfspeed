@@ -324,7 +324,7 @@ func TestColoEndpointFailure(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 				return
 			}
-			size := 1_000_000
+			size := 500_000
 			w.Header().Set("Content-Length", fmt.Sprintf("%d", size))
 			w.WriteHeader(http.StatusOK)
 			chunk := make([]byte, 65536)

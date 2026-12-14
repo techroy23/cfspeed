@@ -26,7 +26,7 @@ Pick **one** of the commands below. Install its required runtime/compiler first.
 | [Python](cfspeed_py/README.md) | Python 3.11+ | `python -m pip install -e ./cfspeed_py`, then `cfspeed --duration 5 --json` |
 | [JavaScript](cfspeed_js/README.md) | Node.js 22+ | `node cfspeed_js/cli.js --duration 5 --json` |
 | [Rust](cfspeed_rs/README.md) | Stable Rust + Cargo | `cargo run --release --manifest-path cfspeed_rs/Cargo.toml -- --duration 5 --json` |
-| [C#](cfspeed_cs/README.md) | .NET 10 SDK | `dotnet run --project cfspeed_cs -- --duration 5 --json` |
+| [C#](cfspeed_cs/README.md) |  .NET 6–11 (10/11 recommended) | `dotnet run --project cfspeed_cs -f net10.0 -p:TargetFrameworks=net10.0 -- --duration 5 --json` |
 | [Bash](cfspeed_sh/README.md) | Bash 4+, curl, jq, GNU coreutils, awk | `bash cfspeed_sh/cfspeed.sh --duration 5 --json` |
 | [C++](cfspeed_cpp/README.md) | C++20 compiler, libcurl, nlohmann/json | [Build instructions](#compiled-ports) |
 | [Zig](cfspeed_zig/README.md) | Zig 0.14.1, curl, GNU date | [Build instructions](#compiled-ports) |
@@ -153,7 +153,7 @@ These are long-form CLI options, not a promise that all shortcuts or APIs are id
 | Alternate endpoint | SDK: `WithBaseURL` | `--base-url URL` |
 | Proxy / TLS opt-out | See transport notes | See individual port guides |
 
-The values above are defaults except for the explicitly configured endpoint and output format. Go uses duration suffixes such as `5s`; other CLIs take seconds as numbers. Decimal MB and binary MiB are different sizes. Python also exposes a legacy `--timeout` option whose actual scope differs from an overall deadline.
+The values above are defaults except for the explicitly configured endpoint and output format. Go accepts duration suffixes such as `5s` or numeric seconds, as do the shared CLI tests (other CLIs use numeric seconds). Go also accepts separate `--download-size`, `--upload-size`, `--base-url` and `--http-timeout` options; legacy flags and defaults remain. Decimal MB and binary MiB are different sizes. Python also exposes a legacy `--timeout` option whose actual scope differs from an overall deadline.
 
 **Example: a shorter test using Node.js**
 
@@ -208,7 +208,8 @@ Do not assume that supplying a proxy URL guarantees traffic traverses it. The fo
 | Go | HTTP(S)/SOCKS5 configuration; invalid or empty explicit proxies rejected |
 | Python | Explicit HTTP proxy only; SOCKS5/HTTPS-to-proxy rejected; no implicit environment proxy |
 | Rust, Bash, C, C++, Zig, PHP | HTTP(S)/SOCKS5 via their HTTP libraries or curl |
-| C#, PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
+| C# | Unauthenticated HTTP/SOCKS5; HTTPS proxy transport on .NET 8+ |
+| PowerShell | Unauthenticated HTTP(S)/SOCKS5 configuration |
 | Java, Kotlin, Dart, Ruby | Unauthenticated HTTP proxy configuration |
 | Node.js, Swift, Nim, D, Crystal, Lua, V, Odin, Free Pascal, OCaml, Haskell, Elixir, Erlang, Julia, Perl, R | Explicit proxy options unsupported/rejected |
 
@@ -216,7 +217,7 @@ TLS verification is enabled by default. Do not disable it unless intentionally t
 
 ## Testing and builds
 
-[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 32 jobs across 30 languages, including multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending.
+[GitHub Actions](https://github.com/techroy23/cfspeed/actions) runs the language-specific tests and local CLI conformance checks. The expanded workflow defines 37 jobs across 30 languages, including six .NET targets and multiple Python and Node.js versions. CI is Linux-based; Windows/macOS coverage is pending. .NET 6–9 are legacy compatibility targets, not vendor-maintained or security-supported runtimes. Prefer .NET 10 or 11.
 
 - Tests for original Go/Python ports and Node.js/Rust unit tests.
 - Shared loopback fixture for experimental CLIs: successful transfer, JSON shape, byte accounting, HTTP errors, invalid proxy and unexpected exception checks.
@@ -251,6 +252,12 @@ Other experimental CLI test commands are in [ci.yml](.github/workflows/ci.yml). 
 ## Language roadmap
 
 All 30 planned ports now have source. See the [language inventory](PROJECT.md#language-inventory) for verification status. Cross-platform builds, proxy parity and binary releases are separate milestones.
+
+## Reporting bugs or unusual results
+
+If a measurement looks wrong or the program fails, please [open a GitHub issue](https://github.com/techroy23/cfspeed/issues/new?template=bug_report.md). Include the language/port, version or commit, OS/architecture, runtime version, redacted command, expected and actual behavior, exit status, and console diagnostics. If possible, attach the redacted JSON result and reproducible steps. Never share proxy credentials, tokens, private endpoints, IP addresses or other sensitive information. For suspected security vulnerabilities, use [SECURITY.md](SECURITY.md) instead of a public issue.
+
+The [shared diagnostic contract](specs/diagnostics.md) is a release-readiness requirement currently being rolled out. Diagnostics are local; no automatic bug-report uploads are planned.
 
 ## Project documentation
 

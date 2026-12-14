@@ -443,7 +443,7 @@ class Client:
             u = urllib.parse.urlsplit(o.base_url)
             _ = u.port
             valid = (u.scheme in ("http", "https") and u.hostname and u.username is None
-                     and not u.query and not u.fragment and not any(c.isspace() for c in o.base_url))
+                     and not u.query and not u.fragment and not any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in o.base_url))
             if not valid:
                 raise ValueError()
             if not (isinstance(o.parallel_streams, int) and isinstance(o.latency_sample_count, int)
@@ -482,14 +482,17 @@ class Client:
             _, body, _ = _request(self._opts, "GET", "/cdn-cgi/trace", collect=True)
             text = body.decode("utf-8", errors="replace")
             colo = ""
-            server = ""
-            for line in text.splitlines():
+            server = "unknown"
+            for line in text.split("\n"):
                 if "=" in line:
                     k, v = line.split("=", 1)
+                    v = v.strip()
+                    if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", v) is None:
+                        continue
                     if k == "colo":
-                        colo = v.strip()
+                        colo = v
                     elif k == "loc":
-                        server = v.strip()
+                        server = v
             return colo, server
         except Exception:
             return "unknown", "unknown"
@@ -519,6 +522,8 @@ class Client:
             except Exception:
                 pass
 
+        if self._cancel.is_set():
+            raise CfspeedError("test cancelled")
         if not samples:
             raise CfspeedError("all latency probes failed")
 
@@ -605,6 +610,7 @@ class Client:
         res.jitter_ms = jit_ms
 
         # 2. Discovery
+        self._validate(timeout)
         res.colo, res.server = self._discover()
 
         # 3. Download

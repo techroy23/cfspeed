@@ -29,7 +29,7 @@ try{
     Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;cancel.Cancel();};
     using var client=new SpeedClient(o);
     var r=await client.RunAsync(cancel.Token);
-    if(json)Console.WriteLine(JsonSerializer.Serialize(r,new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower,WriteIndented=true}));
+    if(json)Console.WriteLine(JsonSerializer.Serialize(r,new JsonSerializerOptions{WriteIndented=true}));
     else Console.WriteLine($"Download: {r.DownloadMbps:F2} Mbps\nUpload: {r.UploadMbps:F2} Mbps\nLatency: {r.LatencyMs:F2} ms\nJitter: {r.JitterMs:F2} ms\nLoaded: {r.LoadedLatencyMs:F2} / {r.UploadLoadedLatencyMs:F2} ms\nColo: {r.Colo}\nBytes: {r.DownloadBytes} / {r.UploadBytes}\nFailed workers: {r.FailedStreams}");
     return 0;
 }catch(Exception){Console.Error.WriteLine("Speed test failed (check options, proxy and connectivity)");return 1;}

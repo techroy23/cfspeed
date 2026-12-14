@@ -1,6 +1,7 @@
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-use rand::RngCore;
-use reqwest::blocking::{Client, ClientBuilder};
+use reqwest::blocking::{Body, Client, ClientBuilder};
+use std::io::Read;
+use std::sync::Arc;
 use reqwest::{Method, Proxy, Url};
 use serde::Serialize;
 use std::{error::Error, io, sync::atomic::{AtomicU64, Ordering}, thread, time::{Duration, Instant}};
@@ -43,10 +44,11 @@ struct Phase { bytes:u64, mbps:f64, loaded:f64, failed:usize }
 impl SpeedClient {
     pub fn new(mut opts: Options) -> TestResult<Self> {
         opts.parallel=opts.parallel.clamp(1,64);
-        if opts.duration.is_zero() || opts.timeout.is_zero() || opts.samples==0 || opts.download_size==0 || opts.upload_size==0 {
+        if opts.duration.is_zero() || opts.timeout.is_zero() || opts.samples==0 || opts.samples>10000 || opts.download_size==0 || opts.download_size>2147483647 || opts.upload_size==0 || opts.upload_size>256*1048576 || opts.duration>Duration::from_secs(86400) || opts.timeout>Duration::from_secs(86400) {
             return Err("options must be positive".into());
         }
-        let url=Url::parse(&opts.base_url)?;
+        if opts.base_url.chars().any(|c|c.is_whitespace()||c.is_control()){return Err("invalid base URL".into());}
+        let url=Url::parse(&opts.base_url).map_err(|_|"invalid base URL")?;
         if !matches!(url.scheme(),"http"|"https") || !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
             return Err("invalid base URL".into());
         }
@@ -55,7 +57,7 @@ impl SpeedClient {
             .danger_accept_invalid_certs(opts.insecure).timeout(opts.timeout).user_agent("cfspeed/1.0");
         if let Some(p)=&opts.proxy {
             let url=Url::parse(p).map_err(|_|"invalid proxy URL")?;
-            if !matches!(url.scheme(),"http"|"https"|"socks5"|"socks5h") || url.host_str().is_none(){return Err("invalid proxy URL".into());}
+            if !matches!(url.scheme(),"http"|"https"|"socks5"|"socks5h") || url.host_str().is_none() || !matches!(url.path(),""|"/") || url.query().is_some() || url.fragment().is_some() || p.chars().any(|c|c.is_control()||c.is_whitespace()){return Err("invalid proxy URL".into());}
             builder=builder.proxy(Proxy::all(p).map_err(|_|"invalid proxy configuration")?);
         }
         Ok(Self{opts,client:builder.build()?,nonce:AtomicU64::new(0),run_id:rand::random()})
@@ -68,7 +70,7 @@ impl SpeedClient {
         Ok(start.elapsed().as_secs_f64()*1000.0)
     }
     fn phase(&self,upload:bool)->TestResult<Phase> {
-        let payload=if upload {let mut b=vec![0;self.opts.upload_size];rand::thread_rng().fill_bytes(&mut b);b} else {Vec::new()};
+        let payload:Arc<[u8]>=if upload {let mut b=Vec::new();b.try_reserve_exact(self.opts.upload_size)?;b.resize(self.opts.upload_size,0);rand::fill(b.as_mut_slice());Arc::from(b)} else {Arc::from(Vec::<u8>::new())};
         let start=Instant::now();let deadline=start+self.opts.duration;
         let (bytes,failed,loaded,elapsed)=thread::scope(|scope|{
             let probe=scope.spawn(||{
@@ -92,11 +94,13 @@ impl SpeedClient {
                     let path=if upload{format!("/__up?nocache={}-{}",self.run_id,id)}else{format!("/__down?bytes={}&nocache={}-{}",self.opts.download_size,self.run_id,id)};
                     let request=self.client.request(if upload{Method::POST}else{Method::GET},self.url(&path))
                         .header("Accept-Encoding","identity").timeout(remain.min(self.opts.timeout));
-                    let request=if upload{request.header("Content-Type","application/octet-stream").body(payload.clone())}else{request};
+                    let request=if upload{request.header("Content-Type","application/octet-stream").body(Body::sized(io::Cursor::new(Arc::clone(&payload)),payload.len() as u64))}else{request};
                     let done=(||->TestResult<u64>{
-                        let mut r=request.send()?;
+                        let r=request.send()?;
                         if !r.status().is_success(){return Err("HTTP error".into());}
-                        let count=io::copy(&mut r,&mut io::sink())?;
+                        let cap=if upload{65536}else{self.opts.download_size as u64};
+                        let count=io::copy(&mut r.take(cap+1),&mut io::sink())?;
+                        if count>cap{return Err("response exceeds limit".into());}
                         Ok(if upload{payload.len() as u64}else{count})
                     })();
                     match done{Ok(n)=>bytes+=n,Err(_)=>{if Instant::now()<deadline {failed=1;}break;}}
@@ -116,10 +120,13 @@ impl SpeedClient {
         let mut colo=String::new();let mut server="unknown".to_string();
         if let Ok(r)=self.client.get(self.url("/cdn-cgi/trace")).send(){
             if r.status().is_success(){
-                use std::io::Read;
                 let mut body=String::new();
-                if r.take(65536).read_to_string(&mut body).is_ok(){
-                    for l in body.lines(){if let Some(v)=l.strip_prefix("colo="){colo=v.trim().into();}if let Some(v)=l.strip_prefix("loc="){server=v.trim().into();}}
+                if r.take(65537).read_to_string(&mut body).is_ok() && body.len()<=65536 {
+                    for l in body.lines(){
+                        let valid=|v:&str|!v.is_empty()&&v.len()<=64&&v.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'_'|b'-'|b'.'));
+                        if let Some(v)=l.strip_prefix("colo="){let v=v.trim();if valid(v){colo=v.into();}}
+                        if let Some(v)=l.strip_prefix("loc="){let v=v.trim();if valid(v){server=v.into();}}
+                    }
                 }
             }
         }
