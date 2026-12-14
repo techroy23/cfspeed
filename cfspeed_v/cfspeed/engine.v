@@ -360,7 +360,7 @@ fn throughput(bytes i64,elapsed f64) !f64 {
  if !(mbps>0 && mbps<=1.7976931348623157e308) { return error('E_INVALID_RESULT') }
  return mbps
 }
-fn validate_totals(d Phase,u Phase,parallel int,cap i64,metrics []f64) ! {
+fn validate_totals(d Phase,u Phase,parallel int,cap i64,metrics []f64) !bool {
  if parallel<1 || parallel>64 || cap<0 { return error('E_INVALID_RESULT') }
  for p in [d,u] {
   if p.bytes<=0 || p.reserved<p.bytes || p.peak<1 || p.peak>parallel || p.failed<0 || p.failed>parallel || !(p.mbps>0 && p.mbps<=1.7976931348623157e308) { return error('E_INVALID_RESULT') }
@@ -370,6 +370,7 @@ fn validate_totals(d Phase,u Phase,parallel int,cap i64,metrics []f64) ! {
  for value in metrics {
   if !(value>=0 && value<=86401000) { return error('E_INVALID_RESULT') }
  }
+ return true
 }
 // Validate and execute using the same engine for library and CLI callers.
 fn never_cancel() bool { return false }
