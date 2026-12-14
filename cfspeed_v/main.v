@@ -44,6 +44,8 @@ mut:
  deadline f64
  expected int
  protocol string
+ bind_address string
+ family int
 }
 struct Reply {
  bytes i64
@@ -126,7 +128,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
  prefix := o.workdir+'/r'+id.str()
  stats := prefix+'.stats'
  body := prefix+'.body'
- mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{http_version}']
+ mut args := ['-q','--globoff','--silent','--fail','--proto','=http,https','--noproxy','*','--max-time',math.max(t,0.001).str(),'--header','Accept-Encoding: identity','--write-out','%output{'+stats+'}%{http_code} %{size_download} %{size_upload} %{time_total} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{http_version} %{local_ip} %{remote_ip}']
  if mode=='trace' { args << ['--max-filesize','65536','--output',body] }
  else {
   args << ['--output','/dev/null']
@@ -149,7 +151,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
  p.run()
  if p.pid<=0 { p.close(); return error('E_RESOURCE') }
  expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
- return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,expected:expected,protocol:o.http_version}
+ return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,expected:expected,protocol:o.http_version,bind_address:o.bind_address,family:o.family}
 }
 fn (mut j Job) dispose() {
  if !j.reaped {
@@ -170,7 +172,7 @@ fn (j Job) collect(code int) !Reply {
  if code!=0 { return error('HTTP failure') }
  if os.file_size(j.stats)>1024 { return error('E_RESPONSE_INVALID') }
  s := os.read_file(j.stats)!.trim_space().split(' ')
- if s.len!=9 { return error('HTTP failure') }
+ if s.len!=11 { return error('HTTP failure') }
  c := strconv.atoi(s[0])!
  if c<200 || c>=300 { return error('E_TRANSPORT') }
  b := strconv.parse_int(s[if j.mode=='up' {2} else {1}],10,64)!
@@ -185,6 +187,14 @@ fn (j Job) collect(code int) !Reply {
  ttfb:=strconv.atof64(s[7])!*1000
  for v in [dns,connect,tls,ttfb] { if !(v>=0 && v<=l+1) { return error('E_RESPONSE_INVALID') } }
  if j.protocol!='' && s[8]!=j.protocol { return error('E_RESPONSE_INVALID') }
+ local_ip:=net.parse_ip(s[9]) or { return error('E_RESPONSE_INVALID') }
+ remote_ip:=net.parse_ip(s[10]) or { return error('E_RESPONSE_INVALID') }
+ if j.bind_address!='' {
+  expected_ip:=net.parse_ip(j.bind_address) or { return error('E_INVALID_CONFIG') }
+  if local_ip.str()!=expected_ip.str() { return error('E_RESPONSE_INVALID') }
+ }
+ if j.family==4 && (local_ip.str().contains(':') || remote_ip.str().contains(':')) { return error('E_RESPONSE_INVALID') }
+ if j.family==6 && (!local_ip.str().contains(':') || !remote_ip.str().contains(':')) { return error('E_RESPONSE_INVALID') }
  return Reply{bytes:b,lat:l,trace:tr,dns:dns,connect:connect,tls:tls,ttfb:ttfb,protocol:s[8]}
 }
 fn request(o Options,path string,mode string,t f64,id int) !Reply {
@@ -327,8 +337,8 @@ fn run() ! {
    '--upload-size' { o.up=size_arg(v)! }
    '--base-url' { o.base=v }
    '--data-cap' { o.data_cap=i64(size_arg(v)!) }
-   '--source-ip' { o.bind_address=v }
-   '--http-version' { o.http_version=v }
+   '--source-ip' { if v=='' { return error('Invalid options') }; o.bind_address=v }
+   '--http-version' { if v=='' { return error('Invalid options') }; o.http_version=v }
    else { return error('Unsupported option') }
   }
  }
