@@ -67,3 +67,6 @@ finally:
     thread.join()
 assert not server.errors, server.errors
 print("V cap, adaptive bounds and signal cancellation regression tests passed")
+
+# Exercise malformed response and diagnostic boundaries using the existing fixture.
+fixture.check([binary], resource_gates=True, diagnostic_gates=True)
