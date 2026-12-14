@@ -7,6 +7,16 @@ import strconv
 import math
 import net
 
+// Signal handler only sets a sig_atomic_t flag; cleanup runs on the main thread.
+#include <signal.h>
+#flag -I @VMODROOT/cfspeed_v
+#include "cancel.h"
+fn C.cfspeed_install_signals() int
+fn C.cfspeed_cancelled() int
+fn check_cancel() ! {
+ if C.cfspeed_cancelled()!=0 { return error('E_CANCELLED') }
+}
+
 struct Options {
 mut:
  parallel int = 4
@@ -111,6 +121,7 @@ fn size_arg(raw string) !int {
  return int(n*f)
 }
 fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job {
+ check_cancel()!
  if t<=0 { return error('E_INVALID_CONFIG') }
  prefix := o.workdir+'/r'+id.str()
  stats := prefix+'.stats'
@@ -132,7 +143,7 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
   '2' { args << '--http2' }
   else {}
  }
- args << o.base+path
+ args << ['--',o.base+path]
  mut p := os.new_process('/usr/bin/curl')
  p.set_args(args)
  p.run()
@@ -180,6 +191,7 @@ fn request(o Options,path string,mode string,t f64,id int) !Reply {
  mut j:=start_job(o,path,mode,t,'',id)!
  defer { j.dispose() }
  for {
+  check_cancel()!
   c:=j.poll()
   if c!=-1 { return j.collect(c) }
   time.sleep(time.millisecond)
@@ -204,6 +216,7 @@ fn phase(o Options,upload bool,payload string,mut sequence []int, budget i64) !P
  mut next_growth:=start+0.5
  cost:=i64(if upload {o.up} else {o.down})
  for {
+  check_cancel()!
   if o.adaptive && now()>=next_growth && limit<o.parallel {
    limit++
    next_growth=now()+0.5
@@ -282,6 +295,7 @@ fn run() ! {
  mut i:=1
  for i<os.args.len {
   k:=os.args[i];i++
+  check_cancel()!
   if k=='--help' || k=='-h' { println('cfspeed-v --parallel N --duration SEC --base-url URL --ipv4|--ipv6 --source-ip IP --http-version 1.1|2 --json');return }
   if k=='--adaptive' { o.adaptive=true;continue }
   if k=='--json' || k=='-j' { o.output_json=true;continue }
@@ -340,21 +354,26 @@ fn run() ! {
  mut ttfb:=[]f64{}
  mut protocol:=''
  for _ in 0..o.samples {
+  check_cancel()!
   seq[0]++
   if r:=request(o,'/__down?bytes=0','head',o.timeout,seq[0]) { idle<<r.lat;dns<<r.dns;connect<<r.connect;tls<<r.tls;ttfb<<r.ttfb;protocol=r.protocol }
  }
+ check_cancel()!
  if idle.len==0 { return error('No probes') }
  m:=median(idle)
  j:=median(idle.map(math.abs(it-m)))
  d:=phase(o,false,payload,mut seq,if o.data_cap>0 {o.data_cap-i64(o.up)} else {i64(0)})!
  u:=phase(o,true,payload,mut seq,if o.data_cap>0 {o.data_cap-d.reserved} else {i64(0)})!
+ check_cancel()!
  r:=Result{download_mbps:d.mbps,upload_mbps:u.mbps,latency_ms:m,jitter_ms:j,loaded_latency_ms:d.loaded,upload_loaded_latency_ms:u.loaded,colo:colo,server:server,timestamp:stamp,download_bytes:d.bytes,upload_bytes:u.bytes,parallel_streams:o.parallel,failed_streams:d.failed+u.failed,dns_ms:median(dns),connect_ms:median(connect),tls_ms:median(tls),ttfb_ms:median(ttfb),http_version:protocol,download_bufferbloat_ms:if d.loaded>0 {math.max(0,d.loaded-m)} else {0},upload_bufferbloat_ms:if u.loaded>0 {math.max(0,u.loaded-m)} else {0},reserved_payload_bytes:d.reserved+u.reserved,download_peak_streams:d.peak,upload_peak_streams:u.peak}
  if o.output_json { println(json2.encode(r, escape_unicode: true)) }
  else { println('Download: '+d.mbps.str()+' Mbps\nUpload: '+u.mbps.str()+' Mbps\nLatency: '+m.str()+' ms') }
 }
 fn main() {
+ if C.cfspeed_install_signals()!=0 { eprintln('cfspeed ERROR E_RESOURCE port=v phase=setup reason=signal_setup'); exit(1) }
  run() or {
   code:=match err.msg() {
+   'E_CANCELLED' { 'E_CANCELLED' }
    'E_ARITHMETIC' { 'E_ARITHMETIC' }
    'E_INVALID_RESULT' { 'E_INVALID_RESULT' }
    'E_RESPONSE_INVALID' { 'E_RESPONSE_INVALID' }
