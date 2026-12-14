@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   go:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -28,7 +28,7 @@ jobs:
           name: cfspeed-go-linux
           path: dist/cfspeed-go
   python:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       matrix:
@@ -47,7 +47,7 @@ jobs:
           name: cfspeed-python-${{ matrix.python }}
           path: cfspeed_py/dist/
   node:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       matrix:
@@ -62,7 +62,7 @@ jobs:
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py --resource-gates -- node cfspeed_js/cli.js
   rust:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -113,7 +113,7 @@ jobs:
           name: cfspeed-dotnet-${{ matrix.major }}
           path: dist/dotnet/
   bash:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -122,7 +122,7 @@ jobs:
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- bash cfspeed_sh/cfspeed.sh
   cpp:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -142,7 +142,7 @@ jobs:
           name: cfspeed-cpp-linux
           path: dist/cfspeed-cpp
   zig:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -157,7 +157,7 @@ jobs:
           name: cfspeed-zig-linux
           path: dist/cfspeed-zig
   php:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -166,7 +166,7 @@ jobs:
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py --resource-gates --diagnostic-gates -- php cfspeed_php/cfspeed.php
   java:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -182,7 +182,7 @@ jobs:
           name: cfspeed-java
           path: dist/cfspeed-java.jar
   powershell:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -224,7 +224,7 @@ jobs:
           name: cfspeed-swift-linux
           path: dist/cfspeed-swift
   dart:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -240,7 +240,7 @@ jobs:
           name: cfspeed-dart-linux
           path: dist/cfspeed-dart
   ruby:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
