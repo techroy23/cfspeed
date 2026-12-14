@@ -2,11 +2,11 @@
 
 Canonical hardest-to-easiest execution order for cfspeed release readiness. Ranking is an engineering estimate based on historical audit findings, transport ecosystem, concurrency, memory safety and runtime maturity, not measured effort or a ranking of language quality.
 
-**Current marker: #1 V — CI verified; final release gates pending.**
+**Completed: #1 V — Stable. Next pending: #2 Odin.**
 
 | Rank | Language / readiness checklist | Difficulty | Main risk | Queue status |
 |---:|---|---|---|---|
-| 1 | [V](cfspeed_v/RELEASE_READINESS.md) | Very hard | Compiler/API churn and process lifecycle | CI verified; final review pending |
+| 1 | [V](cfspeed_v/RELEASE_READINESS.md) | Very hard | Compiler/API churn and process lifecycle | **Stable** |
 | 2 | [Odin](cfspeed_odin/RELEASE_READINESS.md) | Very hard | Allocator and process cleanup | Pending |
 | 3 | [Zig](cfspeed_zig/RELEASE_READINESS.md) | Very hard | Compiler lifecycle, child reaping and bounds | Pending |
 | 4 | [C](cfspeed_c/RELEASE_READINESS.md) | Very hard | Manual memory, libcurl and integer safety | Pending |

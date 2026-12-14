@@ -1,8 +1,10 @@
-# V (CI-verified CLI and SDK candidate)
+# V (stable CLI and SDK)
+
+**Release status: Stable — owner-approved 2026-12-15.** Verified Ubuntu 24.04 x86_64, pinned V 0.5.3 c5e0272 with the documented GC repair, updated runtime packages; [final CI](https://github.com/techroy23/cfspeed/actions/runs/49339110401). Other platforms and leak certification are outside this claim. No published release binaries implied.
 
 Linux, pinned V compiler, curl 8.3+ and GNU coreutils. Build with `v -prod -o cfspeed-v cfspeed_v/main.v`. Direct HTTP(S) only; explicit proxy options rejected, environment proxies bypassed intentionally. TLS verification remains enabled.
 
-`--ipv4`, `--ipv6`, `--source-ip IP`, `--http-version 1.1|2`, `--adaptive`, `--data-cap SIZE`, `--json` are readiness candidates. Adaptive mode starts at one worker and adjusts the worker limit every 500 ms using completed payload and failure feedback. Data cap reserves full requested transfer payloads before launch, including failed requests; leaves one upload payload available during download. It is a conservative payload budget, not a wire-byte cap (headers, discovery, probes, retransmissions and unexpected server bytes are excluded). Current size parser limits cap to 2 GiB minus one byte. JSON timing fields are median cumulative curl timings from request start in milliseconds; bufferbloat is nonnegative loaded-minus-idle median, zero if no loaded sample. Protocol is observed on idle probes; explicit requested protocol is checked on each successful request. Subprocess overhead included. SIGINT/SIGTERM cancellation uses cooperative cleanup; SDK callers use a shared synchronous measurement engine and may supply a nonblocking cancellation callback. No stable or cross-platform claim.
+`--ipv4`, `--ipv6`, `--source-ip IP`, `--http-version 1.1|2`, `--adaptive`, `--data-cap SIZE`, `--json` are supported on the verified configuration. Adaptive mode starts at one worker and adjusts the worker limit every 500 ms using completed payload and failure feedback. Data cap reserves full requested transfer payloads before launch, including failed requests; leaves one upload payload available during download. It is a conservative payload budget, not a wire-byte cap (headers, discovery, probes, retransmissions and unexpected server bytes are excluded). Current size parser limits cap to 2 GiB minus one byte. JSON timing fields are median cumulative curl timings from request start in milliseconds; bufferbloat is nonnegative loaded-minus-idle median, zero if no loaded sample. Protocol is observed on idle probes; explicit requested protocol is checked on each successful request. Subprocess overhead included. SIGINT/SIGTERM cancellation uses cooperative cleanup; SDK callers use a shared synchronous measurement engine and may supply a nonblocking cancellation callback. Stable on the verified Ubuntu 24.04 x86_64 configuration only; no cross-platform claim.
 
 ## Capability limits
 
@@ -21,13 +23,13 @@ Offline benchmark: `python cfspeed_v/benchmarks/benchmark.py ./cfspeed-v`. Resul
 
 TLS trust, hostname rejection and trusted HTTPS regression: `python cfspeed_v/tests/test_tls.py ./cfspeed-v` (requires OpenSSL). The V CI runs the offline benchmark and TLS regression.
 
-## Native V SDK (candidate)
+## Native V SDK (stable)
 
 Import the local `cfspeed` module from a project with this `v.mod` as its module anchor. See [SDK example](examples/sdk_smoke.v). The SDK returns typed results or bounded errors without exiting the process or installing signal handlers. `measure_with_cancel(options, callback)` polls a nonblocking `fn () bool` callback; the caller owns synchronization. The CLI separately handles signals and stdout failures. The engine still uses curl and GNU coreutils, not a pure-V transport.
 
-CI adds offline HTTP/2 negotiation (Go standard library fixture), native V tests, SDK integration, output I/O errors and 64-worker cancellation stress. Runtime SPDX inventory is generated from actual Linux binaries and package owners, not a complete CVE scan. Stable promotion remains gated.
+CI adds offline HTTP/2 negotiation (Go standard library fixture), native V tests, SDK integration, output I/O errors and 64-worker cancellation stress. Runtime SPDX inventory is generated from actual Linux binaries and package owners, not a complete CVE scan. Stable classification is owner-approved for the documented configuration.
 
-The candidate CI job must pass before a separate clean-runner verification job repeats the full suite. Both passed at `214e7aa` ([CI evidence](https://github.com/techroy23/cfspeed/actions/runs/49333014534)), including both sanitizer variants and Ubuntu OSV scans of 24 resolved source packages with zero high/critical or unclassified findings. This is scoped evidence, not full supply-chain clearance or stable approval.
+The candidate CI job must pass before a separate clean-runner verification job repeats the full suite. Both passed at `214e7aa` ([CI evidence](https://github.com/techroy23/cfspeed/actions/runs/49333014534)), including both sanitizer variants and Ubuntu OSV scans of 24 resolved source packages with zero high/critical or unclassified findings. This is scoped evidence, not full supply-chain clearance; see the final approved scope below.
 
 Upload uses curl file streaming rather than per-child buffered `--data-binary`. Success requires a complete client-side upload byte count and HTTP 2xx; this cannot prove that a malicious peer consumed or persisted all bytes without an application-level receipt. The early-ACK fixture tests a final response before the body is sent. `tests/test_adversarial.py` and `tests/test_sustained.py` exercise additional local fault and aggregate resource cases. Optional public benchmark: `python cfspeed_v/benchmarks/benchmark_live.py ./cfspeed-v --reference ./other-cli --allow-network`; never invoked by CI, both CLIs must support the same payload cap. Wire bytes can exceed the payload budget.
 
@@ -46,7 +48,7 @@ Ubuntu CI additionally queries Canonical's published OSV source-package advisori
 
 Private workspace creation uses `mkdtemp` directly; random upload setup uses a separately owned `posix_spawn` child with bounded polling, cancellation and exit/file validation. Sanitizer CI instruments the production build configuration.
 
-Pinned V runtime repair: the default warning callback passed an incompatible integer width to Boehm GC. After verifying the compiler archive, CI applies `tools/repair_pinned_gc.py` to its dedicated V extraction and uses the correct native callback ABI. Run `python cfspeed_v/tools/repair_pinned_gc.py /path/to/dedicated/v/v` before reproducing the pinned build; do not patch a shared compiler installation. The candidate removes the vendor sanitizer ignorelist. Upstream's public custom warning callback API is not changed; upstream fix and final verification remain outstanding.
+Pinned V runtime repair: the default warning callback passed an incompatible integer width to Boehm GC. After verifying the compiler archive, CI applies `tools/repair_pinned_gc.py` to its dedicated V extraction and uses the correct native callback ABI. Run `python cfspeed_v/tools/repair_pinned_gc.py /path/to/dedicated/v/v` before reproducing the pinned build; do not patch a shared compiler installation. The vendor sanitizer ignorelist has been removed. Upstream's public custom warning callback API is not changed; the local default-callback repair passed both verification jobs. An upstream release fix remains outstanding.
 
 Transfer workers use integer child PID ownership and bounded direct argv spawning, avoiding nullable V process handles. The sanitizer gate continues to instrument application code.
 
