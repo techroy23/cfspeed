@@ -37,7 +37,7 @@ print("V configuration regression tests passed")
 # Verify actual IPv4 binding and negotiated HTTP/1.1 against the shared fixture.
 import importlib.util
 from pathlib import Path
-spec = importlib.util.spec_from_file_location("fixture", Path(__file__).resolve().parents[1] / "tests/conformance/cli_test.py")
+spec = importlib.util.spec_from_file_location("fixture", Path(__file__).resolve().parents[2] / "tests/conformance/cli_test.py")
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
 fixture.check([binary, "--ipv4", "--source-ip", "127.0.0.1", "--http-version", "1.1"])

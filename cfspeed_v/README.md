@@ -15,11 +15,11 @@ Linux, pinned V compiler, curl 8.3+ and GNU coreutils. Build with `v -prod -o cf
 | Cancellation | SIGINT/SIGTERM; forced termination cannot guarantee cleanup |
 | Platform | Linux with GNU coreutils and compatible curl; other platforms unverified |
 
-Run `python cfspeed_v/test_config.py ./cfspeed-v` after building for offline regression coverage. Do not expose arbitrary base URLs to untrusted callers without an application-level destination allowlist.
+Run `python cfspeed_v/tests/test_config.py ./cfspeed-v` after building for offline regression coverage. Do not expose arbitrary base URLs to untrusted callers without an application-level destination allowlist.
 
-Offline benchmark: `python cfspeed_v/benchmark.py ./cfspeed-v`. Results include subprocess and loopback fixture overhead, not internet capacity.
+Offline benchmark: `python cfspeed_v/benchmarks/benchmark.py ./cfspeed-v`. Results include subprocess and loopback fixture overhead, not internet capacity.
 
-TLS trust, hostname rejection and trusted HTTPS regression: `python cfspeed_v/test_tls.py ./cfspeed-v` (requires OpenSSL). The V CI runs the offline benchmark and TLS regression.
+TLS trust, hostname rejection and trusted HTTPS regression: `python cfspeed_v/tests/test_tls.py ./cfspeed-v` (requires OpenSSL). The V CI runs the offline benchmark and TLS regression.
 
 ## Native V SDK (candidate)
 
@@ -29,8 +29,17 @@ CI adds offline HTTP/2 negotiation (Go standard library fixture), native V tests
 
 The candidate CI job must pass before a separate clean-runner verification job repeats the full suite. Both produce scoped runtime dependency evidence; the artifacts do not establish advisory clearance.
 
-Upload uses curl file streaming rather than per-child buffered `--data-binary`. Success requires a complete client-side upload byte count and HTTP 2xx; this cannot prove that a malicious peer consumed or persisted all bytes without an application-level receipt. The early-ACK fixture tests a final response before the body is sent. `test_adversarial.py` and `test_sustained.py` exercise additional local fault and aggregate resource cases. Optional public benchmark: `python cfspeed_v/benchmark_live.py ./cfspeed-v --reference ./other-cli --allow-network`; never invoked by CI, both CLIs must support the same payload cap. Wire bytes can exceed the payload budget.
+Upload uses curl file streaming rather than per-child buffered `--data-binary`. Success requires a complete client-side upload byte count and HTTP 2xx; this cannot prove that a malicious peer consumed or persisted all bytes without an application-level receipt. The early-ACK fixture tests a final response before the body is sent. `tests/test_adversarial.py` and `tests/test_sustained.py` exercise additional local fault and aggregate resource cases. Optional public benchmark: `python cfspeed_v/benchmarks/benchmark_live.py ./cfspeed-v --reference ./other-cli --allow-network`; never invoked by CI, both CLIs must support the same payload cap. Wire bytes can exceed the payload budget.
 
 Linux resource preflight requires at least 32 available soft-limit file descriptors and executable curl, dd and mktemp. A CI-only shared-library shim injects DNS delay, ENOSPC and spawn EAGAIN; it is never part of the deployed SDK or CLI. These are simulated syscall failures, not a full disk or physical DNS outage.
 
 Ubuntu CI additionally queries Canonical's published OSV source-package advisories for the resolved runtime versions. A known vulnerable curl revision is a positive control. High/critical and unclassified findings require review; the report is included in dependency evidence even if the scan fails. This does not certify V compiler, build tooling or other platforms.
+
+## Directory layout
+
+- `main.v`: CLI entry point.
+- `cfspeed/`: native SDK, shared engine and native V unit tests (kept beside the module to test private helpers).
+- `tests/`: offline integration and adversarial tests; `tests/fixtures/` holds test-only native fault injection.
+- `benchmarks/`: offline and explicitly opt-in live comparisons.
+- `tools/`: dependency inventory and vulnerability audit scripts.
+- `examples/`: SDK usage and integration smoke executable.

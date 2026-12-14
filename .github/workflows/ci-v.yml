@@ -38,31 +38,31 @@ jobs:
       - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- dist/cfspeed-v
-      - run: python cfspeed_v/test_config.py dist/cfspeed-v
-      - run: python cfspeed_v/test_tls.py dist/cfspeed-v
-      - run: python cfspeed_v/benchmark.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_config.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_tls.py dist/cfspeed-v
+      - run: python cfspeed_v/benchmarks/benchmark.py dist/cfspeed-v
       - name: Install Go for standard-library HTTP/2 fixture
         uses: actions/setup-go@v6
         with:
           go-version: '1.27.5'
           cache: false
-      - run: go run cfspeed_v/test_http2.go dist/cfspeed-v
+      - run: go run cfspeed_v/tests/test_http2.go dist/cfspeed-v
       - run: v test cfspeed_v/cfspeed
       - run: v -prod -o dist/v-sdk-smoke cfspeed_v/examples/sdk_smoke.v
-      - run: python cfspeed_v/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
-      - run: python cfspeed_v/test_adversarial.py dist/cfspeed-v
-      - run: python cfspeed_v/test_sustained.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
+      - run: python cfspeed_v/tests/test_adversarial.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_sustained.py dist/cfspeed-v
       - name: Inject Linux resource and DNS failures
         run: |
-          cc -shared -fPIC -O2 -o dist/v-faults.so cfspeed_v/test_faults.c -ldl
-          python cfspeed_v/test_faults.py dist/cfspeed-v dist/v-faults.so
+          cc -shared -fPIC -O2 -o dist/v-faults.so cfspeed_v/tests/fixtures/faults.c -ldl
+          python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
       - name: Native address and undefined behavior sanitizer candidate
         run: |
           v -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
-      - run: python cfspeed_v/inventory.py dist/cfspeed-v dist/v-evidence
+      - run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
       - name: Review Ubuntu runtime source-package advisories
-        run: python cfspeed_v/audit_ubuntu.py dist/v-evidence/inventory.json
+        run: python cfspeed_v/tools/audit_ubuntu.py dist/v-evidence/inventory.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -91,31 +91,31 @@ jobs:
       - run: v version && mkdir -p dist && v -prod -o dist/cfspeed-v cfspeed_v/main.v
       - run: python -m pip install jsonschema
       - run: python tests/conformance/cli_test.py -- dist/cfspeed-v
-      - run: python cfspeed_v/test_config.py dist/cfspeed-v
-      - run: python cfspeed_v/test_tls.py dist/cfspeed-v
-      - run: python cfspeed_v/benchmark.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_config.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_tls.py dist/cfspeed-v
+      - run: python cfspeed_v/benchmarks/benchmark.py dist/cfspeed-v
       - name: Install Go for standard-library HTTP/2 fixture
         uses: actions/setup-go@v6
         with:
           go-version: '1.27.5'
           cache: false
-      - run: go run cfspeed_v/test_http2.go dist/cfspeed-v
+      - run: go run cfspeed_v/tests/test_http2.go dist/cfspeed-v
       - run: v test cfspeed_v/cfspeed
       - run: v -prod -o dist/v-sdk-smoke cfspeed_v/examples/sdk_smoke.v
-      - run: python cfspeed_v/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
-      - run: python cfspeed_v/test_adversarial.py dist/cfspeed-v
-      - run: python cfspeed_v/test_sustained.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_stress.py dist/cfspeed-v dist/v-sdk-smoke
+      - run: python cfspeed_v/tests/test_adversarial.py dist/cfspeed-v
+      - run: python cfspeed_v/tests/test_sustained.py dist/cfspeed-v
       - name: Inject Linux resource and DNS failures
         run: |
-          cc -shared -fPIC -O2 -o dist/v-faults.so cfspeed_v/test_faults.c -ldl
-          python cfspeed_v/test_faults.py dist/cfspeed-v dist/v-faults.so
+          cc -shared -fPIC -O2 -o dist/v-faults.so cfspeed_v/tests/fixtures/faults.c -ldl
+          python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
       - name: Native address and undefined behavior sanitizer candidate
         run: |
           v -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
-      - run: python cfspeed_v/inventory.py dist/cfspeed-v dist/v-evidence
+      - run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
       - name: Review Ubuntu runtime source-package advisories
-        run: python cfspeed_v/audit_ubuntu.py dist/v-evidence/inventory.json
+        run: python cfspeed_v/tools/audit_ubuntu.py dist/v-evidence/inventory.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:

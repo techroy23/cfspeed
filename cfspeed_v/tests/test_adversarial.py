@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-spec = importlib.util.spec_from_file_location("fixture", Path(__file__).resolve().parents[1] / "tests/conformance/cli_test.py")
+spec = importlib.util.spec_from_file_location("fixture", Path(__file__).resolve().parents[2] / "tests/conformance/cli_test.py")
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
 binary = str(Path(sys.argv[1]).resolve())
