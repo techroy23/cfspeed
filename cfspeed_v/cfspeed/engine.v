@@ -9,6 +9,7 @@ import math
 #include "cancel.h"
 fn C.cfspeed_ip_family(&char) int
 fn C.cfspeed_ip_equal(&char, &char) int
+fn C.cfspeed_resource_preflight() int
 fn check_cancel(cancelled fn () bool) ! {
  if cancelled() { return error('E_CANCELLED') }
 }
@@ -370,7 +371,8 @@ fn measure_impl(options Options,cancelled fn () bool,mut stage []string) !Result
  if o.base[scheme_len..].split('/')[0].len==0 || o.base.len>4096 || o.base.contains('\\') || o.base.bytes().any(it<=32 || it==127) { return error('Invalid URL') }
  o.base=o.base.trim_right('/')
  stage[0]='setup'
- tmp:=os.exec_opt(['/usr/bin/mktemp', '-d', '/tmp/cfspeed-v-XXXXXXXX'])!
+ if C.cfspeed_resource_preflight()!=0 { return error('E_RESOURCE') }
+ tmp:=os.exec_opt(['/usr/bin/mktemp', '-d', '/tmp/cfspeed-v-XXXXXXXX']) or { return error('E_RESOURCE') }
  if tmp.exit_code!=0 { return error('Temporary directory failure') }
  o.workdir=tmp.output.trim_space()
  defer { os.rmdir_all(o.workdir) or {} }
