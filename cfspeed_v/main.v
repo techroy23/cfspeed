@@ -5,7 +5,6 @@ import time
 import json2
 import strconv
 import math
-import net
 
 // Signal handler only sets a sig_atomic_t flag; cleanup runs on the main thread.
 #include <signal.h>
@@ -13,6 +12,8 @@ import net
 #include "cancel.h"
 fn C.cfspeed_install_signals() int
 fn C.cfspeed_cancelled() int
+fn C.cfspeed_ip_family(&char) int
+fn C.cfspeed_ip_equal(&char, &char) int
 fn check_cancel() ! {
  if C.cfspeed_cancelled()!=0 { return error('E_CANCELLED') }
 }
@@ -189,14 +190,11 @@ fn (j Job) collect(code int) !Reply {
  ttfb:=strconv.atof64(s[7])!*1000
  for v in [dns,connect,tls,ttfb] { if !(v>=0 && v<=l+1) { return error('E_RESPONSE_INVALID') } }
  if j.protocol!='' && s[8]!=j.protocol { return error('E_RESPONSE_INVALID') }
- local_ip:=net.parse_ip(s[9]) or { return error('E_RESPONSE_INVALID') }
- remote_ip:=net.parse_ip(s[10]) or { return error('E_RESPONSE_INVALID') }
- if j.bind_address!='' {
-  expected_ip:=net.parse_ip(j.bind_address) or { return error('E_INVALID_CONFIG') }
-  if local_ip.str()!=expected_ip.str() { return error('E_RESPONSE_INVALID') }
- }
- if j.family==4 && (local_ip.str().contains(':') || remote_ip.str().contains(':')) { return error('E_RESPONSE_INVALID') }
- if j.family==6 && (!local_ip.str().contains(':') || !remote_ip.str().contains(':')) { return error('E_RESPONSE_INVALID') }
+ local_family:=C.cfspeed_ip_family(s[9].str)
+ remote_family:=C.cfspeed_ip_family(s[10].str)
+ if local_family==0 || remote_family==0 { return error('E_RESPONSE_INVALID') }
+ if j.bind_address!='' && C.cfspeed_ip_equal(s[9].str,j.bind_address.str)==0 { return error('E_RESPONSE_INVALID') }
+ if j.family!=0 && (local_family!=j.family || remote_family!=j.family) { return error('E_RESPONSE_INVALID') }
  return Reply{bytes:b,lat:l,trace:tr,dns:dns,connect:connect,tls:tls,ttfb:ttfb,protocol:s[8]}
 }
 fn request(o Options,path string,mode string,t f64,id int) !Reply {
@@ -349,8 +347,8 @@ fn run(mut stage []string) ! {
  }
  if o.http_version!='' && o.http_version!='1.1' && o.http_version!='2' { return error('Invalid options') }
  if o.bind_address!='' {
-  net.parse_ip(o.bind_address) or { return error('Invalid options') }
-  if (o.family==4 && o.bind_address.contains(':')) || (o.family==6 && !o.bind_address.contains(':')) { return error('Invalid options') }
+  family:=C.cfspeed_ip_family(o.bind_address.str)
+  if family==0 || (o.family!=0 && family!=o.family) { return error('Invalid options') }
  }
  if o.data_cap>0 && o.data_cap<i64(o.down)+i64(o.up) { return error('Invalid options') }
  if o.up>268435456 { return error('Invalid size') }

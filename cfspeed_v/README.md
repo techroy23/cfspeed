@@ -16,3 +16,5 @@ Linux, pinned V compiler, curl 8.3+ and GNU coreutils. Build with `v -prod -o cf
 | Platform | Linux with GNU coreutils and compatible curl; other platforms unverified |
 
 Run `python cfspeed_v/test_config.py ./cfspeed-v` after building for offline regression coverage. Do not expose arbitrary base URLs to untrusted callers without an application-level destination allowlist.
+
+Offline benchmark: `python cfspeed_v/benchmark.py ./cfspeed-v`. Results include subprocess and loopback fixture overhead, not internet capacity.

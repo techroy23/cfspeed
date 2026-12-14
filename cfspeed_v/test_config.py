@@ -37,6 +37,7 @@ import json
 import threading
 import time
 import signal
+from glob import glob
 server = fixture.StrictFixtureServer(("127.0.0.1", 0), fixture.Fixture)
 thread = threading.Thread(target=server.serve_forever, daemon=True)
 thread.start()
@@ -54,9 +55,11 @@ try:
         with subprocess.Popen(args + ["--duration", "30"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
             try:
                 time.sleep(0.5)
+                children = Path(f'/proc/{p.pid}/task/{p.pid}/children').read_text().split()
                 p.send_signal(sig)
                 out, err = p.communicate(timeout=5)
                 assert p.returncode == 1 and not out.strip() and "E_CANCELLED" in err, (p.returncode, out, err)
+                assert all(not Path(f'/proc/{pid}').exists() for pid in children), children
             finally:
                 if p.poll() is None:
                     p.kill()
