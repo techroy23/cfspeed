@@ -1,5 +1,7 @@
 # Swift, Kotlin and PowerShell: Retroactive structured diagnostics and asynchronous cleanup
 
+**Current release status: Pending for Swift, Kotlin and PowerShell.** V is the only stable port; see the [current language queue](../../LANGUAGE_QUEUE.md). Prior plans and evidence below are historical and remain intact.
+
 Status: **planning only — implementation pending**. Work on this batch individually after #18 and earlier approved batches. Refresh from main before coding; preserve all existing safety fixes. This document is not evidence of passing tests or stable promotion.
 
 ## Scope
