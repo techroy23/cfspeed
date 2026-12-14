@@ -164,7 +164,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y php-cli php-curl
       - run: php -l cfspeed_php/cfspeed.php
       - run: python -m pip install jsonschema
-      - run: python tests/conformance/cli_test.py -- php cfspeed_php/cfspeed.php
+      - run: python tests/conformance/cli_test.py --resource-gates --diagnostic-gates -- php cfspeed_php/cfspeed.php
   java:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -176,7 +176,7 @@ jobs:
           java-version: '21'
       - run: mkdir -p dist/java && javac -d dist/java cfspeed_java/Main.java && jar --create --file dist/cfspeed-java.jar --main-class Main -C dist/java .
       - run: python -m pip install jsonschema
-      - run: python tests/conformance/cli_test.py -- java -jar dist/cfspeed-java.jar
+      - run: python tests/conformance/cli_test.py --resource-gates --diagnostic-gates -- java -jar dist/cfspeed-java.jar
       - uses: actions/upload-artifact@v7
         with:
           name: cfspeed-java
