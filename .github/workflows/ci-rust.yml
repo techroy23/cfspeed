@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'cfspeed_rs/**'
+      - '!cfspeed_rs/**/*.md'
       - 'tests/**'
       - 'specs/**'
       - '.github/actions/**'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'cfspeed_rs/**'
+      - '!cfspeed_rs/**/*.md'
       - 'tests/**'
       - 'specs/**'
       - '.github/actions/**'
