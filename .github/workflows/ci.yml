@@ -180,7 +180,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python -m pip install jsonschema
-      - run: python tests/conformance/cli_test.py -- pwsh -NoProfile -File cfspeed_ps/cfspeed.ps1
+      - name: Parse PowerShell script before integration tests
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'cfspeed_ps/cfspeed.ps1').Path, [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
+      - run: python tests/conformance/cli_test.py --resource-gates -- pwsh -NoProfile -File cfspeed_ps/cfspeed.ps1
   kotlin:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
