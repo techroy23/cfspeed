@@ -17,7 +17,7 @@ tools = {name: command(*args) for name, args in {
     "coreutils": ("/usr/bin/dd", "--version"), "cc": ("cc", "--version"),
     "openssl": ("openssl", "version"), "go": ("go", "version"),
     "python": ("python", "--version")}.items()}
-executables = [binary, pathlib.Path("/usr/bin/curl"), pathlib.Path("/usr/bin/dd"), pathlib.Path("/usr/bin/mktemp")]
+executables = [binary, pathlib.Path("/usr/bin/curl"), pathlib.Path("/usr/bin/dd")]
 dependencies = set()
 for executable in executables:
     for line in command("ldd", str(executable.resolve())).splitlines():

@@ -58,13 +58,13 @@ jobs:
           python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
       - name: Native address and undefined behavior sanitizer candidate
         run: |
-          v -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          v -prod -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
       - run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
       - name: Review Ubuntu runtime source-package advisories
         run: python cfspeed_v/tools/audit_ubuntu.py dist/v-evidence/inventory.json
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && hashFiles('dist/v-evidence/inventory.json') != ''
         with:
           name: cfspeed-v-dependency-evidence
           path: dist/v-evidence
@@ -111,13 +111,13 @@ jobs:
           python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
       - name: Native address and undefined behavior sanitizer candidate
         run: |
-          v -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          v -prod -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
       - run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
       - name: Review Ubuntu runtime source-package advisories
         run: python cfspeed_v/tools/audit_ubuntu.py dist/v-evidence/inventory.json
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && hashFiles('dist/v-evidence/inventory.json') != ''
         with:
           name: cfspeed-v-clean-dependency-evidence
           path: dist/v-evidence

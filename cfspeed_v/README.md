@@ -31,7 +31,7 @@ The candidate CI job must pass before a separate clean-runner verification job r
 
 Upload uses curl file streaming rather than per-child buffered `--data-binary`. Success requires a complete client-side upload byte count and HTTP 2xx; this cannot prove that a malicious peer consumed or persisted all bytes without an application-level receipt. The early-ACK fixture tests a final response before the body is sent. `tests/test_adversarial.py` and `tests/test_sustained.py` exercise additional local fault and aggregate resource cases. Optional public benchmark: `python cfspeed_v/benchmarks/benchmark_live.py ./cfspeed-v --reference ./other-cli --allow-network`; never invoked by CI, both CLIs must support the same payload cap. Wire bytes can exceed the payload budget.
 
-Linux resource preflight requires at least 32 available soft-limit file descriptors and executable curl, dd and mktemp. A CI-only shared-library shim injects DNS delay, ENOSPC and spawn EAGAIN; it is never part of the deployed SDK or CLI. These are simulated syscall failures, not a full disk or physical DNS outage.
+Linux resource preflight requires at least 32 available soft-limit file descriptors and executable curl and dd. A CI-only shared-library shim injects DNS delay, ENOSPC and spawn EAGAIN; it is never part of the deployed SDK or CLI. These are simulated syscall failures, not a full disk or physical DNS outage.
 
 Ubuntu CI additionally queries Canonical's published OSV source-package advisories for the resolved runtime versions. A known vulnerable curl revision is a positive control. High/critical and unclassified findings require review; the report is included in dependency evidence even if the scan fails. This does not certify V compiler, build tooling or other platforms.
 
@@ -43,3 +43,5 @@ Ubuntu CI additionally queries Canonical's published OSV source-package advisori
 - `benchmarks/`: offline and explicitly opt-in live comparisons.
 - `tools/`: dependency inventory and vulnerability audit scripts.
 - `examples/`: SDK usage and integration smoke executable.
+
+Private workspace creation uses `mkdtemp` directly; random upload setup uses a separately owned `posix_spawn` child with bounded polling, cancellation and exit/file validation. Sanitizer CI instruments the production build configuration.

@@ -10,6 +10,11 @@ import math
 fn C.cfspeed_ip_family(&char) int
 fn C.cfspeed_ip_equal(&char, &char) int
 fn C.cfspeed_resource_preflight() int
+fn C.cfspeed_make_workdir(&char, int) int
+fn C.cfspeed_payload_spawn(&char, int) int
+fn C.cfspeed_payload_poll(int) int
+fn C.cfspeed_payload_stop(int)
+fn C.cfspeed_payload_valid(&char, int) int
 fn check_cancel(cancelled fn () bool) ! {
  if cancelled() { return error('E_CANCELLED') }
 }
@@ -372,38 +377,32 @@ fn measure_impl(options Options,cancelled fn () bool,mut stage []string) !Result
  o.base=o.base.trim_right('/')
  stage[0]='setup'
  if C.cfspeed_resource_preflight()!=0 { return error('E_RESOURCE') }
- tmp:=os.exec_opt(['/usr/bin/mktemp', '-d', '/tmp/cfspeed-v-XXXXXXXX']) or { return error('E_RESOURCE') }
- if tmp.exit_code!=0 { return error('Temporary directory failure') }
- o.workdir=tmp.output.trim_space()
+ mut workdir_buf:=[]u8{len:64}
+ dir_len:=unsafe { C.cfspeed_make_workdir(&char(workdir_buf.data),workdir_buf.len) }
+ if dir_len<=0 || dir_len>=workdir_buf.len { return error('E_RESOURCE') }
+ o.workdir=workdir_buf[..dir_len].bytestr()
  defer { os.rmdir_all(o.workdir) or {} }
  payload:=o.workdir+'/upload'
  check_cancel(cancelled)!
- mut generator:=os.new_process('/usr/bin/dd')
- generator.set_redirect_stdio()
- generator.set_args(['if=/dev/urandom','of='+payload,'bs=64K','count='+o.up.str(),'iflag=count_bytes,fullblock','status=none'])
- generator.run()
- if generator.pid<=0 { generator.close(); return error('E_RESOURCE') }
+ generator_pid:=C.cfspeed_payload_spawn(payload.str,o.up)
+ if generator_pid<=0 { return error('E_RESOURCE') }
  setup_deadline:=now()+math.max(5.0,o.timeout)
- for generator.is_alive() {
+ for {
+  status:=C.cfspeed_payload_poll(generator_pid)
+  if status==1 { break }
+  if status!=0 { return error('E_RESOURCE') }
   if cancelled() {
-   generator.signal_kill()
-   generator.wait()
-   generator.close()
+   C.cfspeed_payload_stop(generator_pid)
    return error('E_CANCELLED')
   }
   if now()>=setup_deadline {
-   generator.signal_kill()
-   generator.wait()
-   generator.close()
+   C.cfspeed_payload_stop(generator_pid)
    return error('E_RESOURCE')
   }
   time.sleep(time.millisecond)
  }
- generator.wait()
- generator_code:=generator.code
- generator.close()
  check_cancel(cancelled)!
- if generator_code!=0 || os.file_size(payload)!=u64(o.up) { return error('Random failure') }
+ if C.cfspeed_payload_valid(payload.str,o.up)==0 { return error('E_RESOURCE') }
  stamp:=time.utc().format_rfc3339()
  mut colo:=''
  mut server:='unknown'
