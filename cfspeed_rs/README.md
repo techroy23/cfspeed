@@ -1,4 +1,6 @@
 # Rust (experimental)
+
+**Release status: Pending — stable verification not yet complete.** See the [language queue](../LANGUAGE_QUEUE.md) and [readiness checklist](RELEASE_READINESS.md).
 Build with stable Rust: cargo build --manifest-path cfspeed_rs/Cargo.toml --release.
 Run: cargo run --manifest-path cfspeed_rs/Cargo.toml -- --duration 5 --json.
 Library: use cfspeed_rs::{Options, SpeedClient}; SpeedClient::new(Options::default())?.run()?;
