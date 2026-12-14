@@ -58,7 +58,15 @@ jobs:
           python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
       - name: Native address and undefined behavior sanitizer candidate
         run: |
-          v -prod -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          ignorelist="$GITHUB_WORKSPACE/cfspeed_v/tests/fixtures/ubsan-ignorelist.txt"
+          # Verify the GC-only exception does not disable function-type diagnostics in our source.
+          clang -fsanitize=address,undefined -fsanitize-ignorelist="$ignorelist" cfspeed_v/tests/fixtures/sanitizer_probe.c -o dist/v-sanitizer-probe
+          if UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 dist/v-sanitizer-probe >dist/v-sanitizer-probe.log 2>&1; then
+            echo 'Sanitizer negative control unexpectedly succeeded' >&2
+            exit 1
+          fi
+          grep -F 'incorrect function type' dist/v-sanitizer-probe.log
+          v -prod -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer -fsanitize-ignorelist=$ignorelist" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
       - run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
       - name: Review Ubuntu runtime source-package advisories
@@ -111,7 +119,15 @@ jobs:
           python cfspeed_v/tests/test_faults.py dist/cfspeed-v dist/v-faults.so
       - name: Native address and undefined behavior sanitizer candidate
         run: |
-          v -prod -cc clang -cflags '-fsanitize=address,undefined -fno-omit-frame-pointer' -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
+          ignorelist="$GITHUB_WORKSPACE/cfspeed_v/tests/fixtures/ubsan-ignorelist.txt"
+          # Verify the GC-only exception does not disable function-type diagnostics in our source.
+          clang -fsanitize=address,undefined -fsanitize-ignorelist="$ignorelist" cfspeed_v/tests/fixtures/sanitizer_probe.c -o dist/v-sanitizer-probe
+          if UBSAN_OPTIONS=halt_on_error=1 ASAN_OPTIONS=detect_leaks=0 dist/v-sanitizer-probe >dist/v-sanitizer-probe.log 2>&1; then
+            echo 'Sanitizer negative control unexpectedly succeeded' >&2
+            exit 1
+          fi
+          grep -F 'incorrect function type' dist/v-sanitizer-probe.log
+          v -prod -cc clang -cflags "-fsanitize=address,undefined -fno-omit-frame-pointer -fsanitize-ignorelist=$ignorelist" -ldflags '-fsanitize=address,undefined' -o dist/cfspeed-v-sanitize cfspeed_v/main.v
           ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 python tests/conformance/cli_test.py -- dist/cfspeed-v-sanitize
       - run: python cfspeed_v/tools/inventory.py dist/cfspeed-v dist/v-evidence
       - name: Review Ubuntu runtime source-package advisories
