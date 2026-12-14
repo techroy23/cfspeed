@@ -25,6 +25,7 @@ mut:
  body string
  mode string
  deadline f64
+ expected int
 }
 struct Reply {
  bytes i64
@@ -94,13 +95,16 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
  else {
   args << ['--output','/dev/null']
   if mode=='head' { args << '--head' }
+  if mode=='down' { args << ['--max-filesize',o.down.str()] }
+  if mode=='up' { args << ['--max-filesize','65536'] }
   if mode=='up' { args << ['--header','Content-Type: application/octet-stream','--data-binary','@'+payload] }
  }
  args << o.base+path
  mut p := os.new_process('/usr/bin/curl')
  p.set_args(args)
  p.run()
- return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25}
+ expected:=if mode=='up' { o.up } else if mode=='down' { o.down } else { 0 }
+ return Job{p:p,stats:stats,body:body,mode:mode,deadline:now()+t+0.25,expected:expected}
 }
 fn (mut j Job) dispose() {
  if j.p.is_alive() { j.p.signal_kill(); j.p.wait() }
@@ -115,6 +119,7 @@ fn (mut j Job) poll() int {
 }
 fn (j Job) collect(code int) !Reply {
  if code!=0 { return error('HTTP failure') }
+ if os.file_size(j.stats)>1024 { return error('E_RESPONSE_INVALID') }
  s := os.read_file(j.stats)!.trim_space().split(' ')
  if s.len!=4 { return error('HTTP failure') }
  c := strconv.atoi(s[0])!
@@ -122,6 +127,8 @@ fn (j Job) collect(code int) !Reply {
  b := strconv.parse_int(s[if j.mode=='up' {2} else {1}],10,64)!
  l := strconv.atof64(s[3])!*1000
  if b<0 || !(l>=0 && l<=86401000) { return error('E_RESPONSE_INVALID') }
+ if j.expected>0 && b!=i64(j.expected) { return error('E_RESPONSE_INVALID') }
+ if j.mode=='trace' && os.file_size(j.body)>65536 { return error('E_RESPONSE_LIMIT') }
  tr := if j.mode=='trace' { os.read_file(j.body)! } else { '' }
  return Reply{bytes:b,lat:l,trace:tr}
 }
@@ -230,6 +237,7 @@ fn run() ! {
    else { return error('Unsupported option') }
   }
  }
+ if o.up>268435456 { return error('Invalid size') }
  if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
  if !(o.base.starts_with('http://') || o.base.starts_with('https://')) || o.base.contains_any('@?# \r\n\t') { return error('Invalid URL') }
  o.base=o.base.trim_right('/')
@@ -268,6 +276,8 @@ fn main() {
   code:=match err.msg() {
    'E_ARITHMETIC' { 'E_ARITHMETIC' }
    'E_INVALID_RESULT' { 'E_INVALID_RESULT' }
+   'E_RESPONSE_INVALID' { 'E_RESPONSE_INVALID' }
+   'E_RESPONSE_LIMIT' { 'E_RESPONSE_LIMIT' }
    'Invalid options','Invalid URL','Missing option','Unsupported option','Invalid size' { 'E_INVALID_CONFIG' }
    'Temporary directory failure','Random failure' { 'E_RESOURCE' }
    'Zero bytes','No probes','HTTP failure','E_TRANSPORT' { 'E_TRANSPORT' }
