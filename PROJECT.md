@@ -96,3 +96,7 @@ Do not remove experimental labels based on green smoke tests alone. Binary relea
 Resource-hardening follow-up: #12 and #13 merged; Swift/Kotlin streaming #14 awaiting final CI; PowerShell async streaming is the next candidate. Keep remaining ports and promotion gates open until evidence exists.
 
 The diagnostic and triple-check gates apply retroactively to every port, including original and previously merged implementations. See [per-port stability tracker](STABILITY_TRACKER.md); no grandfathering.
+
+## Individual release-readiness work queues
+
+See the [30 per-language checklists](docs/release-readiness/README.md) for feature, security, diagnostic and verification gates. Historical findings and tracker entries are retained; no stable promotion is implied.

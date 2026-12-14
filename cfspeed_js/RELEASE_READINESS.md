@@ -1,0 +1,72 @@
+# JavaScript release readiness
+
+Status: **not approved for stable release**. Unchecked means evidence or implementation is outstanding, not necessarily absent. Historical audit observations are not assertions of current defects.
+
+Source: `cfspeed_js/index.js, cli.js`. [Usage](README.md) · [CI](../.github/workflows/ci-node.yml) · [Audit](../SECURITY_AUDIT.md) · [Tracker](../STABILITY_TRACKER.md) · [Batch plans](../docs/release-readiness/README.md).
+
+## Port-specific audit follow-up
+
+- [ ] Reconcile historical findings against current source: AbortSignal timer range, huge payload/sample counts, cancellation and environment proxy tests.
+- [ ] Record disposition and regression evidence for each applicable S01–S15 finding; justify non-applicability.
+- [ ] Review all applicable historical batch plans and merged fixes; carry forward unresolved items without assuming completion.
+
+Historical tracker snapshot (not current certification):
+
+```
+| JavaScript | Prior run passed | Candidate, CI pending | Pending | Pending | No |
+```
+
+## Measurement and API parity
+
+- [ ] Match [measurement contract](../specs/algorithm.md): endpoints, monotonic clocks, median/MAD, actual elapsed, byte accounting, loaded probes, UTC timestamps, worker failure semantics and JSON schema.
+- [ ] Preserve legacy CLI/API compatibility; document defaults, units, supported flags and migration behavior; SDK errors must not terminate callers.
+- [ ] Verify 2xx-only accounting, no redirect/fallback, no compression where supported, truncated/oversized responses, early upload acknowledgement and zero-success failures.
+- [ ] Validate configuration before traffic or allocation; test empty, repeated, contradictory, unsupported, signed, huge and nonfinite inputs.
+
+## Requested feature roadmap
+
+Each item requires implementation and tests or explicit owner-approved deferral with documented capability limits; do not silently advertise unsupported features.
+
+- [ ] IPv4/IPv6 selection and source-address binding, including DNS/address-family behavior.
+- [ ] HTTP protocol selection with capability validation and negotiated-protocol evidence.
+- [ ] Adaptive concurrency with bounded workers and deterministic shutdown.
+- [ ] Total data cap across workers and phases, including cancellation and overshoot accounting.
+- [ ] Connection timings and bufferbloat reporting with documented units and methodology.
+- [ ] Proxy capability parity assessment: HTTP, HTTPS, SOCKS5, authentication and DNS; reject unsupported options before networking.
+- [ ] Controlled benchmark harness and opt-in Cloudflare comparison; document performance/resource overhead and avoid unsupported equivalence claims.
+- [ ] SDK/CLI idiomatic API, usage examples and platform capability matrix; TypeScript typings where applicable.
+
+## Security and resource safety (mandatory)
+
+- [ ] Positive proxy routing/no bypass with reachable origin, unavailable proxy, NO_PROXY, environment settings, authentication and SOCKS DNS as applicable; invalid proxy fails closed.
+- [ ] TLS verification by default, certificate/hostname failure tests and explicit opt-out only where supported; no credential exposure in logs, URLs, argv or temp files beyond documented local threat model.
+- [ ] Bound response streaming, upload allocation, aggregate memory, disk, workers, sockets, descriptors, child processes and diagnostic output; verify cleanup after repeated runs.
+- [ ] Checked arithmetic and conversions: overflow, underflow, signedness, truncation, timer ranges, NaN/Infinity and architecture limits.
+- [ ] Injection and untrusted input review: command arguments, curl globbing, URL/header/JSON/terminal/filesystem boundaries, path traversal, SSRF exposure guidance and private temp files.
+- [ ] Cancellation and hard deadlines: slow headers/body, stuck DNS, reset, partial I/O, clock jumps, spawn/allocation failure, signals and abnormal termination; no lingering workers or children.
+- [ ] Review races, deadlocks, ownership, use-after-free, double-free and out-of-bounds risks as applicable; run native analysis, fuzzers, sanitizers or justified substitutes.
+- [ ] Inventory resolved dependencies/runtime/OS libraries, lockfiles, SBOM, compiler and CI supply chain; review advisories and distro backports, fix applicable high/critical issues, record scanner coverage gaps.
+
+## Structured diagnostics (mandatory)
+
+- [ ] Implement [diagnostic contract](../specs/diagnostics.md): stable error/warning codes, port/phase, bounded safe context and actionable stderr.
+- [ ] Detect malformed transport and impossible internal metrics; never silently coerce invalid values or emit false success.
+- [ ] Test fatal errors, nonfatal discovery/partial-worker warnings, normal deadlines, cancellation, serialization and output I/O failures; one valid JSON result on success, nonzero exit on fatal failure.
+- [ ] Test credential/control-character redaction, bounded log volume and safe cleanup; no automatic telemetry or issue submission.
+
+## Three-pass verification and promotion
+
+- [ ] Pass 1: independent source review with findings and fixes recorded.
+- [ ] Pass 2: adversarial dynamic/resource tests, boundary/fuzz/stress cases and measured cleanup; record tools and limitations.
+- [ ] Pass 3: separate verification from clean checkout, rerun regressions and inspect raw CI logs, warnings and dependency results.
+- [ ] Run native tests and shared loopback conformance/resource/diagnostic gates; add missing coverage without weakening existing tests.
+- [ ] Verify maintained runtime versions and intended OS/architecture combinations; document legacy compatibility separately (C# .NET 6–9 EOL exception applies only to C#).
+- [ ] Update README, capability matrix and stability tracker from evidence; obtain owner approval before stable promotion. No release binaries, packages or publishing until approved.
+
+## Evidence log
+
+| Gate / finding | Commit SHA | Runtime / OS / architecture | Test / tool / raw CI link | Result / limitations | Reviewer |
+|---|---|---|---|---|---|
+| Pending | — | — | — | Not verified in this documentation PR | — |
+
+Reopen affected gates after relevant changes. A green smoke test alone is not stable approval.

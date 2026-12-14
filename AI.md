@@ -31,3 +31,7 @@ Apply the owner-requested [three-pass edge-case review](SECURITY_AUDIT.md#mandat
 ## Unexpected values and diagnostic output
 
 Implement the shared [diagnostic contract](specs/diagnostics.md) in every port before stable promotion. Do not silently coerce impossible values to zero, accept malformed JSON, swallow unexpected exceptions or report success after an invalid measurement. Validate at boundaries and before serialization, distinguish expected deadlines from unexpected failures, preserve clean stdout, and report stable error codes with safe actionable context on stderr. Keep raw secrets, proxy URLs/credentials, untrusted bodies, stack traces and terminal control characters out of default diagnostics. Do not log from signal-unsafe contexts; clean up safely first. Add loopback negative tests and record results per port. The contract is a pending implementation gate, not evidence that all ports already support it.
+
+## Per-language release-readiness checklists
+
+Before changing a port, read its `RELEASE_READINESS.md` via the [checklist index](docs/release-readiness/README.md). Update evidence only after verification; keep mandatory gates open until proven. Use per-language CI workflows; shared tests/specifications trigger all affected languages. Documentation-only changes do not require language CI unless they alter shared test/spec inputs.

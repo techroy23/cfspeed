@@ -1,6 +1,6 @@
 # cfspeed
 
-[![Multi-language CI](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml/badge.svg)](https://github.com/techroy23/cfspeed/actions/workflows/ci.yml)
+[GitHub Actions CI](https://github.com/techroy23/cfspeed/actions)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A Cloudflare-based network speed test with **30 independent language implementations**. Choose a CLI or library that fits your environment; you do not need to install every language.
@@ -237,7 +237,7 @@ cargo test --manifest-path cfspeed_rs/Cargo.toml
 python tests/conformance/cli_test.py -- node cfspeed_js/cli.js
 ```
 
-Other experimental CLI test commands are in [ci.yml](.github/workflows/ci.yml). Automated tests are intended to avoid real speed-test traffic. Passing smoke tests does not establish production readiness, valid proxy routing, cross-platform compatibility or benchmark equivalence.
+Other experimental CLI test commands are in [per-language workflows](.github/workflows/). Automated tests are intended to avoid real speed-test traffic. Passing smoke tests does not establish production readiness, valid proxy routing, cross-platform compatibility or benchmark equivalence.
 
 ## FAQ
 
@@ -267,10 +267,12 @@ The [shared diagnostic contract](specs/diagnostics.md) is a release-readiness re
 - [Measurement specification](specs/algorithm.md)
 - [JSON result schema](specs/result.schema.json)
 - [Contributor / AI guide](AI.md)
-- [GitHub Actions workflow](.github/workflows/ci.yml)
+- [GitHub Actions workflows](.github/workflows/)
 
 Each language directory contains its own usage and transport notes. Contributions should preserve independent implementations and test against the shared contract.
 
 ## License
 
 [MIT](LICENSE) — © 2026 techroy23.
+
+See the [per-language release-readiness checklists](docs/release-readiness/README.md) for pending features and security verification.

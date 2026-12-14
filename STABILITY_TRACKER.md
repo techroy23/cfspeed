@@ -36,3 +36,5 @@ Retroactive owner requirement: all 30 ports must meet the same diagnostic contra
 | R | Pending | Pending | Pending | Pending | No |
 
 Update only from actual source review and raw CI evidence, with commit, platform, tools, limitations and any unresolved findings. All existing smoke tests remain mandatory. Nonfatal warning diagnostics, internal anomaly injection, output I/O failure and redaction tests are separate gates. Legacy runtime compatibility does not imply vendor security maintenance.
+
+Individual work queues: [all 30 release-readiness checklists](docs/release-readiness/README.md). Keep this summary evidence-based.
