@@ -55,7 +55,7 @@ impl SpeedClient {
         }
         opts.base_url=opts.base_url.trim_end_matches('/').to_string();
         let mut builder=ClientBuilder::new().no_proxy().redirect(reqwest::redirect::Policy::none())
-            .danger_accept_invalid_certs(opts.insecure).timeout(opts.timeout).user_agent("cfspeed/1.0");
+            .tls_danger_accept_invalid_certs(opts.insecure).timeout(opts.timeout).user_agent("cfspeed/1.0");
         if let Some(p)=&opts.proxy {
             let url=Url::parse(p).map_err(|_|"invalid proxy URL")?;
             if !matches!(url.scheme(),"http"|"https"|"socks5"|"socks5h") || url.host_str().is_none() || !matches!(url.path(),""|"/") || url.query().is_some() || url.fragment().is_some() || p.chars().any(|c|c.is_control()||c.is_whitespace()){return Err("invalid proxy URL".into());}
