@@ -1,5 +1,4 @@
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
-use rand::RngCore;
 use reqwest::blocking::{Body, Client, ClientBuilder};
 use std::io::Read;
 use std::sync::Arc;
@@ -71,7 +70,7 @@ impl SpeedClient {
         Ok(start.elapsed().as_secs_f64()*1000.0)
     }
     fn phase(&self,upload:bool)->TestResult<Phase> {
-        let payload:Arc<[u8]>=if upload {let mut b=Vec::new();b.try_reserve_exact(self.opts.upload_size)?;b.resize(self.opts.upload_size,0);rand::thread_rng().fill_bytes(&mut b);Arc::from(b)} else {Arc::from(Vec::<u8>::new())};
+        let payload:Arc<[u8]>=if upload {let mut b=Vec::new();b.try_reserve_exact(self.opts.upload_size)?;b.resize(self.opts.upload_size,0);rand::fill(b.as_mut_slice());Arc::from(b)} else {Arc::from(Vec::<u8>::new())};
         let start=Instant::now();let deadline=start+self.opts.duration;
         let (bytes,failed,loaded,elapsed)=thread::scope(|scope|{
             let probe=scope.spawn(||{
