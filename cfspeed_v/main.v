@@ -16,6 +16,9 @@ mut:
  timeout f64 = 30
  base string = 'https://speed.cloudflare.com'
  output_json bool
+ family int
+ bind_address string
+ http_version string
  workdir string
 }
 struct Job {
@@ -98,6 +101,14 @@ fn start_job(o Options,path string,mode string,t f64,payload string,id int) !Job
   if mode=='down' { args << ['--max-filesize',o.down.str()] }
   if mode=='up' { args << ['--max-filesize','65536'] }
   if mode=='up' { args << ['--header','Content-Type: application/octet-stream','--data-binary','@'+payload] }
+ }
+ if o.family==4 { args << '--ipv4' }
+ if o.family==6 { args << '--ipv6' }
+ if o.bind_address!='' { args << ['--interface','host!'+o.bind_address] }
+ match o.http_version {
+  '1.1' { args << '--http1.1' }
+  '2' { args << '--http2' }
+  else {}
  }
  args << o.base+path
  mut p := os.new_process('/usr/bin/curl')
@@ -222,8 +233,14 @@ fn run() ! {
  mut i:=1
  for i<os.args.len {
   k:=os.args[i];i++
-  if k=='--help' || k=='-h' { println('cfspeed-v --parallel N --duration SEC --base-url URL --json');return }
+  if k=='--help' || k=='-h' { println('cfspeed-v --parallel N --duration SEC --base-url URL --ipv4|--ipv6 --source-ip IP --http-version 1.1|2 --json');return }
   if k=='--json' || k=='-j' { o.output_json=true;continue }
+  if k=='--ipv4' || k=='--ipv6' {
+   family:=if k=='--ipv4' {4} else {6}
+   if o.family!=0 && o.family!=family { return error('Invalid options') }
+   o.family=family
+   continue
+  }
   if i>=os.args.len { return error('Missing option') }
   v:=os.args[i];i++
   match k {
@@ -234,8 +251,17 @@ fn run() ! {
    '--download-size' { o.down=size_arg(v)! }
    '--upload-size' { o.up=size_arg(v)! }
    '--base-url' { o.base=v }
+   '--source-ip' { o.bind_address=v }
+   '--http-version' { o.http_version=v }
    else { return error('Unsupported option') }
   }
+ }
+ if o.http_version!='' && o.http_version!='1.1' && o.http_version!='2' { return error('Invalid options') }
+ if o.bind_address!='' {
+  for ch in o.bind_address.bytes() {
+   if !((ch>=48 && ch<=57) || (ch>=65 && ch<=70) || (ch>=97 && ch<=102) || ch==46 || ch==58) { return error('Invalid options') }
+  }
+  if !o.bind_address.contains('.') && !o.bind_address.contains(':') { return error('Invalid options') }
  }
  if o.up>268435456 { return error('Invalid size') }
  if !(o.duration>0 && o.duration<=86400 && o.timeout>0 && o.timeout<=86400 && o.samples>=1 && o.samples<=10000) { return error('Invalid options') }
