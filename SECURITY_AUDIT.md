@@ -141,3 +141,13 @@ PowerShell #15 CI follow-up: the discovery regex source edit accidentally expand
 ## C and C++ native resource hardening
 
 Candidate fixes from source pass: overflow-safe callback multiplication and subtraction, per-response caps, checked worker/aggregate byte counters, upload allocation ceiling, full endpoint/proxy URL validation, strict C++ numeric parsing, safe discovery values and checked libcurl option/results. C++ callback exceptions are contained within the C ABI; C header-list cleanup covers all setup failures. Enable targeted resource fixtures for both release-mode and ASan/UBSan builds, with leak detection and fail-fast behavior. This is partial pass 1 and planned pass 2 evidence, not a completed triple-check. Thread sanitizers, stress testing, early-upload accounting, positive proxy/TLS paths and independent verification remain open. No promotion before evidence.
+
+## Unexpected values, output and reportability gate
+
+- [ ] Validate configuration, parsed transport data, counters, elapsed times, worker results, discovery values and serialized result invariants in every port, including non-finite, negative, overflowing, inconsistent and missing values.
+- [ ] On fatal invalid results, return a controlled nonzero status, no success stdout, and bounded redacted stderr diagnostics with a stable code, phase and safe context; SDK callers receive a typed or structured error where practical. Preserve backward-compatible interfaces or document deliberate changes.
+- [ ] Distinguish expected timeouts at the phase deadline and optional discovery failure from unexpected transport/worker failures; surface degraded results without inventing successful bytes. Do not reject merely unusual but internally consistent high/low speeds.
+- [ ] Exercise malformed transport output, malformed/oversized metadata, invalid internal metrics, output serialization/I/O failures, mixed worker outcomes and diagnostic redaction. Test stdout/stderr separation and safe output in both JSON and human modes. Never weaken a test to hide an anomaly.
+- [ ] Verify GitHub bug-report instructions and documented limitations; do not automatically upload telemetry. See [diagnostic contract](specs/diagnostics.md) and [bug report template](.github/ISSUE_TEMPLATE/bug_report.md).
+
+Implementation remains pending per port. This gate supplements the mandatory three-pass edge-case review.

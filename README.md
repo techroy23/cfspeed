@@ -253,6 +253,12 @@ Other experimental CLI test commands are in [ci.yml](.github/workflows/ci.yml). 
 
 All 30 planned ports now have source. See the [language inventory](PROJECT.md#language-inventory) for verification status. Cross-platform builds, proxy parity and binary releases are separate milestones.
 
+## Reporting bugs or unusual results
+
+If a measurement looks wrong or the program fails, please [open a GitHub issue](https://github.com/techroy23/cfspeed/issues/new?template=bug_report.md). Include the language/port, version or commit, OS/architecture, runtime version, redacted command, expected and actual behavior, exit status, and console diagnostics. If possible, attach the redacted JSON result and reproducible steps. Never share proxy credentials, tokens, private endpoints, IP addresses or other sensitive information. For suspected security vulnerabilities, use [SECURITY.md](SECURITY.md) instead of a public issue.
+
+The [shared diagnostic contract](specs/diagnostics.md) is a release-readiness requirement currently being rolled out. Diagnostics are local; no automatic bug-report uploads are planned.
+
 ## Project documentation
 
 - [Project roadmap and known gaps](PROJECT.md)

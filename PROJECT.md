@@ -89,6 +89,7 @@ One C# implementation targets .NET 6, 7, 8, 9, 10 and 11; each gets a Linux conf
 - [ ] Positive proxy/TLS tests; deadline/cancellation, truncated/early response and process cleanup tests.
 - [ ] Dependency inventories, lockfiles, advisory review, supported-platform verification and recorded per-port promotion evidence.
 - [ ] Mandatory triple-check of every port for memory/resource leaks, numeric underflow/overflow, injection and related edge cases; complete the three-pass evidence checklist in [SECURITY_AUDIT.md](SECURITY_AUDIT.md#mandatory-three-pass-edge-case-review) before stable promotion.
+- [ ] Implement and verify the [diagnostic contract](specs/diagnostics.md) across all 30 ports: detect unexpected inputs, internal values, transport results and malformed output, report actionable redacted console diagnostics, and link users to the GitHub bug-report workflow. Do not promote a port until negative-output and diagnostic tests pass.
 
 Do not remove experimental labels based on green smoke tests alone. Binary release work remains deferred.
 
