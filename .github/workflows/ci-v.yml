@@ -58,7 +58,7 @@ jobs:
       - run: python cfspeed_v/tests/test_tls.py dist/cfspeed-v
       - run: python cfspeed_v/benchmarks/benchmark.py dist/cfspeed-v
       - name: Install Go for standard-library HTTP/2 fixture
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version: '1.27.5'
           cache: false
@@ -139,7 +139,7 @@ jobs:
       - run: python cfspeed_v/tests/test_tls.py dist/cfspeed-v
       - run: python cfspeed_v/benchmarks/benchmark.py dist/cfspeed-v
       - name: Install Go for standard-library HTTP/2 fixture
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version: '1.27.5'
           cache: false
